@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at another host is treated as a gateway, and its key is never sent to
   `api.deepseek.com`. DeepSeek's Fetch API is not adopted: WebFetch already
   works without a key.
+- **Requesty provider.** `requesty` is a new OpenAI-compatible registry row
+  (`https://router.requesty.ai/v1`, key from `REQUESTY_API_KEY`). Its model
+  list is discovered from Requesty's managed models endpoint, falling back to
+  the full `/models` catalog.
 
 ### Fixed
 
