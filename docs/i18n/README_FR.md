@@ -102,7 +102,7 @@ providers = [
     "nvidia-nim", "atlascloud", "wanjie-ark", "volcengine", "xiaomi-mimo",
     "novita", "fireworks", "siliconflow", "siliconflow-cn", "arcee", "moonshot",
     "huggingface", "together", "stepfun", "deepinfra", "runcrate", "cloudgpu",
-    "cheapaimodel", "uberllm",
+    "cheapaimodel", "martllm",
     # Serveurs locaux (aucune clé API requise)
     "ollama", "vllm", "sglang",
 ]  # 29 fournisseurs ; les alias comme nim, kimi, hf sont résolus automatiquement

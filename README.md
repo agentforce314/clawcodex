@@ -408,7 +408,7 @@ providers = [
     "nvidia-nim", "atlascloud", "wanjie-ark", "volcengine", "xiaomi-mimo",
     "novita", "fireworks", "siliconflow", "siliconflow-cn", "arcee", "moonshot",
     "huggingface", "together", "stepfun", "deepinfra", "runcrate", "cloudgpu",
-    "cheapaimodel", "llmbuzz", "uberllm", "meta", "groq", "cerebras", "baseten",
+    "cheapaimodel", "llmbuzz", "martllm", "meta", "groq", "cerebras", "baseten",
     "xai",
     # Local servers (no API key required)
     "ollama", "vllm", "sglang",

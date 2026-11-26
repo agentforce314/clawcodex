@@ -273,7 +273,7 @@ providers = [
     "nvidia-nim", "atlascloud", "wanjie-ark", "volcengine", "xiaomi-mimo",
     "novita", "fireworks", "siliconflow", "siliconflow-cn", "arcee", "moonshot",
     "huggingface", "together", "stepfun", "deepinfra", "runcrate", "cloudgpu",
-    "cheapaimodel", "uberllm",
+    "cheapaimodel", "martllm",
     # 本地服务（无需 API Key）
     "ollama", "vllm", "sglang",
 ]  # 共 29 个 provider；nim、kimi、hf 等别名自动解析

@@ -458,17 +458,17 @@ _SPECS: tuple[ProviderSpec, ...] = (
         env_vars=("LLM_BUZZ_API_KEY",),
         aliases=("llm-buzz", "llm_buzz"),
     ),
-    # UberLLM (https://uberllm.dev) is an OpenAI-compatible gateway: Bearer
+    # MartLLM (https://martllm.com) is an OpenAI-compatible gateway: Bearer
     # auth against ``/v1/chat/completions`` with ``vendor/model`` ids (public
-    # list: ``GET https://api.uberllm.dev/v1/models``). Keys come from
-    # ``UBERLLM_API_KEY`` (created at https://uberllm.dev/signup). Docs:
-    # https://uberllm.dev/docs/quickstart. Per-model prices:
-    # https://uberllm.dev/models. ``uber-llm`` / ``uber_llm`` mirror the
+    # list: ``GET https://api.martllm.com/v1/models``). Keys come from
+    # ``MARTLLM_API_KEY`` (created at https://martllm.com/signup). Docs:
+    # https://martllm.com/docs/quickstart. Per-model prices:
+    # https://martllm.com/models. ``uber-llm`` / ``uber_llm`` mirror the
     # hyphen and underscore alias pattern used by the other gateway rows.
     ProviderSpec(
-        id="uberllm",
-        label="UberLLM",
-        default_base_url="https://api.uberllm.dev/v1",
+        id="martllm",
+        label="MartLLM",
+        default_base_url="https://api.martllm.com/v1",
         default_model="deepseek/deepseek-v4.1-flash",
         available_models=(
             "deepseek/deepseek-v4.1-flash",
@@ -477,7 +477,7 @@ _SPECS: tuple[ProviderSpec, ...] = (
             "openai/gpt-5.4-mini",
             "anthropic/claude-sonnet-4.6",
         ),
-        env_vars=("UBERLLM_API_KEY",),
+        env_vars=("MARTLLM_API_KEY",),
         aliases=("uber-llm", "uber_llm"),
     ),
     # Meta's first-party API (api.meta.ai) — not a DeepSeek gateway; it serves
