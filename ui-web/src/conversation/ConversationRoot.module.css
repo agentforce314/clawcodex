@@ -3,6 +3,7 @@
    cell. */
 
 .root {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -27,7 +28,6 @@
 }
 
 .header {
-  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -311,4 +311,40 @@
 .bannerError {
   background: var(--cc-alias-interactive-bg-hover-danger);
   color: var(--cc-alias-state-error-primary);
+}
+
+.sessionPanel {
+  position: absolute;
+  z-index: 9;
+  top: 86px;
+  right: 8px;
+  bottom: calc(var(--cc-composer-height, 148px) + 8px);
+  width: 300px;
+  pointer-events: auto;
+}
+.sessionPanel[data-overlay] {
+  width: min(300px, calc(100% - 16px));
+  height: fit-content;
+  max-height: max(100px, calc(100% - 94px - var(--cc-composer-height, 148px)));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cc-alias-border-l2);
+  border-radius: 14px;
+  background: var(--cc-alias-bg-layer-1);
+  box-shadow: var(--cc-shadow-lv2);
+  overflow: auto;
+}
+.root[data-session-docked] .scrollBody { margin-inline-end: 320px; }
+.runningDot {
+  width: 6px;
+  height: 6px;
+  align-self: flex-start;
+  border-radius: 50%;
+  background: var(--cc-alias-state-business-primary);
+}
+@media (max-width: 600px) {
+  .header { gap: 4px; padding-inline: 8px; }
+  .title { min-width: 0; width: 100%; }
+  .titleCluster > :not(.title, .crumbParent) { display: none; }
+  .headerActions { gap: 0; }
 }

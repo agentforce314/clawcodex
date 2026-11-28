@@ -157,6 +157,9 @@
 }
 
 .projectHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -165,7 +168,7 @@
   padding: 4px 6px;
   border: none;
   border-radius: 8px;
-  background: transparent;
+  background: var(--cc-specific-sidebar-fill);
   color: var(--cc-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;

@@ -394,6 +394,20 @@ The rate is `cache_read / (input + cache_read + cache_write)` — the same sum t
 stats line's input figure sums, so the percentage and the count beside it
 describe one arithmetic.
 
+## November 2026 upstream port
+
+Reviewed DeepSeek Harness from `687f282e86` through `4b399c39a6` (November 27). The browser uses ClawCodex’s session history, project tree, file APIs and local reading preferences.
+
+| Feature | Upstream commits | Using it in ClawCodex |
+| --- | --- | --- |
+| Mobile navigation and settings | `788bae3674`, `aeb71f1061` | Below 768 px the header opens a navigation drawer. File previews open from the opposite edge. Escape or a press on the backdrop returns to the chat. Desktop column widths and the session filter survive the switch. |
+| Workspace search | `ad27c9e245`, `a8a830f310` | Search folder names or paths in **New session → Workspace**. Same-named folders show the shortest distinguishing path suffix. |
+| Session panel | `968223aaa2`, `6df95fd991`, `5b10652f55` | The header toggle docks session information beside wide chats and opens it over smaller chats. The panel shows the working folder, active tasks and subagents first, touched files and tool counts. Expand long lists, drag sections or focus a grip and use the arrow keys to reorder. |
+| Read a second session | `5a7589bf89` | Drag a session to the right edge or choose **Open in sidebar** from its row. The reader uses a saved snapshot. **Reload** reads it again. The main composer stays attached to its conversation. |
+| Copy a conversation | Session Markdown export | **Copy as Markdown** in the session row menu or side reader exports the selected conversation with tool activity folded and attachment names included. |
+
+Live sharing, forge reviews, standalone schedules, native terminal control and account/plugin management require DeepSeek Harness host services. The web port uses ClawCodex’s existing worktrees, commands, providers and permissions.
+
 ## October 2026 upstream port
 
 The upstream review targets DeepSeek Harness `687f282e86` (2026-10-17),

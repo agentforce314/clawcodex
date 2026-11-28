@@ -48,8 +48,8 @@ import { currentTodos } from '../state/todo-progress.ts'
 import { trajectoryStats } from '../state/trajectory.ts'
 import { WorkspaceChip } from '../workspace/WorkspaceChip.tsx'
 import { TrajectoryView } from '../trajectory/TrajectoryView.tsx'
-import { $detailsOpen, openDetails } from '../state/layout.ts'
-import { AgentIcon, ArrowDownIcon, FolderIcon, LayersIcon, MessageIcon, PlusIcon } from '../ui/icons.tsx'
+import { $detailsOpen, $drawerMode, openDetails, toggleSidebar } from '../state/layout.ts'
+import { AgentIcon, ArrowDownIcon, FolderIcon, LayersIcon, MessageIcon, PanelLeftIcon, PlusIcon } from '../ui/icons.tsx'
 import { ApprovalPanel } from './ApprovalPanel.tsx'
 import { ChatView } from './ChatView.tsx'
 import { HeroShell } from './HeroShell.tsx'
@@ -59,6 +59,7 @@ import { QuestionComposer } from './QuestionComposer.tsx'
 import { closeSidebar, openPage } from '../sidebar-right/store.ts'
 import { QueueDock } from './QueueDock.tsx'
 import { StatsLine } from './StatsLine.tsx'
+import { SessionPanel, useSessionPanel } from './SessionPanel.tsx'
 import { SubagentChip } from './SubagentChip.tsx'
 import { SubagentView } from './SubagentView.tsx'
 import { TodoPanel } from './TodoPanel.tsx'
@@ -91,6 +92,7 @@ export function ConversationRoot() {
   const connection = useStore($connection)
   const commands = useStore($commands)
   const detailsOpen = useStore($detailsOpen)
+  const mobile = useStore($drawerMode)
   const pendingApproval = useStore($pendingApprovalMode)
   const pendingModel = useStore($pendingModel)
   const loading = useStore($sessionLoading)
@@ -116,6 +118,8 @@ export function ConversationRoot() {
 
   const storedId = useStore($storedSessionId)
   const drafts = useStore($drafts)
+  const root = useRef<HTMLDivElement>(null)
+  const panel = useSessionPanel(root, storedId ?? sessionId ?? '')
   const titleBeforeEdit = useRef('')
   const draftScope = storedId ?? sessionId ?? 'welcome'
   const draft = drafts[draftScope]?.text ?? ''
@@ -186,7 +190,7 @@ export function ConversationRoot() {
       const height = entries[0]?.contentRect.height
 
       if (height !== undefined) {
-        scroller.current?.style.setProperty('--cc-composer-height', `${Math.round(height)}px`)
+        root.current?.style.setProperty('--cc-composer-height', `${Math.round(height)}px`)
       }
     })
 
@@ -195,7 +199,7 @@ export function ConversationRoot() {
     return () => {
       observer.disconnect()
     }
-  }, [hero])
+  }, [hero, tab, child?.key])
 
   const scrollToBottom = useCallback(() => {
     const element = scroller.current
@@ -322,9 +326,13 @@ export function ConversationRoot() {
     ) : null
 
   return (
-    <div className={css.root}>
-      {!hero && (
+    <div ref={root} className={css.root} data-session-docked={!hero && tab === 'chat' && !child && panel.docked || undefined}>
+      {(mobile || !hero) && (
         <div className={css.header}>
+          {mobile && <button aria-label="Open session navigation" className={css.iconButton} onClick={toggleSidebar} type="button">
+            <PanelLeftIcon size={18} />
+          </button>}
+          {!hero && <>
           <div className={css.titleCluster}>
             {child === undefined ? (
               <>
@@ -386,6 +394,7 @@ export function ConversationRoot() {
             )}
           </div>
           <div className={css.headerActions}>
+            {tab === 'chat' && !child && <SessionPanel panel={panel} running={subagents.some(entry => entry.status === 'running')} />}
             <button
               className={css.iconButton}
               disabled={sessionId === null}
@@ -435,6 +444,7 @@ export function ConversationRoot() {
               <PlusIcon size={16} />
             </button>
           </div>
+          </>}
         </div>
       )}
       {!hero && child === undefined && (

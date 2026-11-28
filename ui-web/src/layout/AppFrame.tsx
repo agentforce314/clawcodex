@@ -11,13 +11,17 @@ import {
 import {
   $columnDrag,
   $detailsWidth,
+  $drawer,
   $narrowExpanded,
   $sidebarWidth,
   setDetailsWidth,
+  setDrawerMode,
   setNarrow,
   setSidebarWidth,
 } from '../state/layout.ts'
 import { computeColumns, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT } from './columns.ts'
+import { $projects } from '../state/store.ts'
+import { closeSidebar, openConversation, SESSION_DRAG_TYPE } from '../sidebar-right/store.ts'
 import css from './AppFrame.module.css'
 
 interface DragHandleProps {
@@ -137,6 +141,10 @@ export function AppFrame({ conversation, details, sidebar }: AppFrameProps) {
   const sidebarPreference = useStore($sidebarWidth)
   const detailsPreference = useStore($detailsWidth)
   const narrowExpanded = useStore($narrowExpanded)
+  const drawer = useStore($drawer)
+  const [dragSession, setDragSession] = useState(false)
+  const drawerPanel = useRef<HTMLDivElement>(null)
+  const detailsPanel = useRef<HTMLDivElement>(null)
 
   const frameRef = useRef<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState(() =>
@@ -172,10 +180,30 @@ export function AppFrame({ conversation, details, sidebar }: AppFrameProps) {
   }, [])
 
   const isNarrow = viewport < SIDEBAR_AUTO_COLLAPSE
+  const mobile = viewport < 768
 
   useEffect(() => {
     setNarrow(isNarrow)
-  }, [isNarrow])
+    setDrawerMode(mobile)
+  }, [isNarrow, mobile])
+
+  useEffect(() => {
+    if (!mobile || drawer === null) return
+    const panel = drawer === 'navigation' ? drawerPanel.current : detailsPanel.current
+    const opener = document.activeElement
+    panel?.querySelector<HTMLElement>('button')?.focus()
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      if (document.querySelector('[role="menu"], [role="dialog"]:not([data-drawer-panel])')) return
+      if (drawer === 'details') closeSidebar()
+      else $drawer.set(null)
+    }
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      if (opener instanceof HTMLElement && !opener.closest('[inert]')) opener.focus()
+    }
+  }, [drawer, mobile])
 
   const sidebarCollapsed = isNarrow ? !narrowExpanded : sidebarPreference === 0
   const effectiveSidebar = sidebarCollapsed
@@ -231,19 +259,43 @@ export function AppFrame({ conversation, details, sidebar }: AppFrameProps) {
   return (
     <div
       className={css.frame}
+      onDragEnter={event => {
+        if (event.dataTransfer.types.includes(SESSION_DRAG_TYPE)) setDragSession(true)
+      }}
+      onDragEnd={() => setDragSession(false)}
+      onDrop={() => setDragSession(false)}
+      data-mobile={mobile ? '' : undefined}
+      data-drawer={mobile ? drawer : undefined}
       data-details-collapsed={cols.details === 0 ? '' : undefined}
       data-dragging={dragging ? '' : undefined}
       data-sidebar-collapsed={sidebarCollapsed ? '' : undefined}
       ref={frameRef}
-      style={{ gridTemplateColumns: `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px` }}
+      style={{ gridTemplateColumns: mobile ? '0 minmax(0, 1fr) 0' : `${cols.sidebar}px minmax(0, 1fr) ${cols.details}px` }}
     >
-      <div className={css.sidebarCol}>
-        {sidebar({ collapsed: sidebarCollapsed, width: cols.sidebar })}
+      {dragSession && <div className={css.dropSession}
+        onDragOver={event => { if (event.dataTransfer.types.includes(SESSION_DRAG_TYPE)) event.preventDefault() }}
+        onDrop={event => {
+          event.preventDefault()
+          const id = event.dataTransfer.getData(SESSION_DRAG_TYPE)
+          const row = $projects.get().flatMap(project => project.repos.flatMap(repo =>
+            repo.groups.flatMap(group => group.sessions))).find(session => session.id === id)
+          if (row) openConversation(id, row.title || row.preview || 'New session')
+        }}>Open session in sidebar</div>}
+      {mobile && drawer !== null && <div aria-hidden="true" className={css.mask}
+        onClick={() => drawer === 'details' ? closeSidebar() : $drawer.set(null)} />}
+      <div className={css.sidebarCol} ref={drawerPanel} data-drawer-panel=""
+        role={mobile && drawer === 'navigation' ? 'dialog' : undefined}
+        aria-label={mobile ? 'Session navigation' : undefined}
+        aria-modal={mobile && drawer === 'navigation' || undefined} inert={mobile && drawer !== 'navigation'}>
+        {sidebar({ collapsed: !mobile && sidebarCollapsed, width: cols.sidebar })}
       </div>
-      <div className={css.centerCol}>{conversation}</div>
-      <div className={css.detailsCol}>{details}</div>
+      <div className={css.centerCol} inert={mobile && drawer !== null}>{conversation}</div>
+      <div className={css.detailsCol} ref={detailsPanel} data-drawer-panel=""
+        role={mobile && drawer === 'details' ? 'dialog' : undefined}
+        aria-label={mobile ? 'Workspace sidebar' : undefined}
+        aria-modal={mobile && drawer === 'details' || undefined} inert={mobile && drawer !== 'details'}>{details}</div>
       {/* The collapsed rail is fixed-width: no resize handle while closed. */}
-      {!sidebarCollapsed && (
+      {!mobile && !sidebarCollapsed && (
         <DragHandle
           left={cols.sidebar}
           onDrag={onSidebarDrag}
@@ -252,7 +304,7 @@ export function AppFrame({ conversation, details, sidebar }: AppFrameProps) {
           side="sidebar"
         />
       )}
-      {cols.details > 0 && (
+      {!mobile && cols.details > 0 && (
         <DragHandle
           left={viewport - cols.details}
           onDrag={onDetailsDrag}

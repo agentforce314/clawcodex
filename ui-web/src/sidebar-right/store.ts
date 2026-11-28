@@ -23,7 +23,7 @@ import { closeDetails, openDetails } from '../state/layout.ts'
 import { resetTree } from './files-store.ts'
 import { forgetTextTab, resetTextTabs } from './text-store.ts'
 
-export type SidebarTabKind = 'files' | 'guide' | 'session' | 'text'
+export type SidebarTabKind = 'conversation' | 'files' | 'guide' | 'session' | 'text'
 
 export interface SidebarTab {
   /** The file's absolute path for `text`; empty for the page tabs. */
@@ -99,6 +99,16 @@ export function openPage(kind: 'files' | 'session', replace?: string): void {
   }
 
   focus(wanted.id)
+}
+
+export const SESSION_DRAG_TYPE = 'application/x-clawcodex-session'
+
+export function openConversation(id: string, title: string): void {
+  const tabId = `conversation:${id}`
+  if (!$tabs.get().some(tab => tab.id === tabId)) {
+    $tabs.set([...$tabs.get(), { id: tabId, address: id, kind: 'conversation', title }])
+  }
+  focus(tabId)
 }
 
 /** Open the start page, or focus the one already open. */

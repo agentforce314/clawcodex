@@ -104,6 +104,15 @@
   overflow-y: auto;
 }
 
+@media (max-width: 640px) {
+  .scrim { padding: 8px; }
+  .panel { max-height: 100%; width: 100%; }
+  .body { flex-direction: column; }
+  .nav { width: auto; flex-direction: row; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--cc-alias-border-l2); }
+  .content { padding: 12px; }
+  .rowHead, .choiceRow { flex-wrap: wrap; }
+}
+
 .section {
   display: flex;
   flex-direction: column;
