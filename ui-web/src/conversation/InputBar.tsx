@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,6 +24,7 @@ import { FileTypeIcon } from '../ui/primitives/FileTypeIcon.tsx'
 import { Button } from '../ui/primitives/Button.tsx'
 import { steeringUnavailableReason } from './steering.ts'
 import { $drafts } from '../state/drafts.ts'
+import { ComposerContext, fileMention, quotedBlock, splitQuotes } from './composer-target.ts'
 import { commandDraft } from './command-draft.ts'
 import { ContextMeter } from './ContextMeter.tsx'
 import {
@@ -59,8 +61,10 @@ export interface InputBarProps {
   onModelChange: (model: string, provider?: string) => void | Promise<unknown>
   onStop: () => void
   onSendNow?: (text: string) => Promise<boolean>
+  sending?: boolean
   sendingNow?: boolean
   onSubmit: (text: string) => void
+  getHistory?: () => readonly string[]
   running: boolean
   sessionModel?: string
   sessionProvider?: string
@@ -117,7 +121,9 @@ export function InputBar({
   onStop,
   onSendNow,
   sendingNow = false,
+  sending = false,
   onSubmit,
+  getHistory,
   running,
   sessionModel,
   sessionProvider,
@@ -128,7 +134,7 @@ export function InputBar({
   const notice = useStore($notice)
   const attaching = useStore($sessionAttaching)
   const textarea = useRef<HTMLTextAreaElement | null>(null)
-  const card = useRef<HTMLDivElement | null>(null)
+  const card = useRef<HTMLFieldSetElement | null>(null)
   const [highlight, setHighlight] = useState(0)
 
   // Auto-grow: the textarea is always exactly as tall as its content, and the
@@ -148,8 +154,38 @@ export function InputBar({
   const [launcher, setLauncher] = useState(false)
   const rows = useMemo(() => menuRows(commands, vision), [commands, vision])
   const claimed = commandDraft(draft, rows)
-  const prefix = claimed?.prefix ?? ''
-  const editorText = claimed?.body ?? draft
+  const commandPrefix = claimed?.prefix ?? ''
+  const { quotes, rest: editorText } = splitQuotes(claimed?.body ?? draft)
+  const prefix = draft.slice(0, draft.length - editorText.length)
+  const editor = useContext(ComposerContext)
+  const recalled = useRef<{ index: number; text: string } | null>(null)
+  useLayoutEffect(() => {
+    if (!editor || !draftScope || sending) return
+    const target = { scope: draftScope, insert(kind: 'quote' | 'file', value: string) {
+      const element = textarea.current
+      if (!element) return
+      recalled.current = null
+      const caret = element.selectionEnd
+      let nextCaret = caret
+      if (kind === 'quote') {
+        onDraftChange(prefix + quotedBlock(value) + editorText)
+      } else {
+        const mention = fileMention(value)
+        if (!mention) return
+        const before = editorText.slice(0, caret)
+        const space = before && !/\s$/.test(before) ? ' ' : ''
+        const insertion = space + mention + ' '
+        onDraftChange(prefix + before + insertion + editorText.slice(caret))
+        nextCaret = caret + insertion.length
+      }
+      requestAnimationFrame(() => {
+        element.focus()
+        element.setSelectionRange(nextCaret, nextCaret)
+      })
+    } }
+    editor.current = target
+    return () => { if (editor.current === target) editor.current = null }
+  }, [draftScope, editor, editorText, onDraftChange, prefix, sending])
   const documents = useStore($drafts)
   const typed = useMemo(() => typedCommand(draft), [draft])
 
@@ -298,7 +334,8 @@ export function InputBar({
     draftRef.current = draft
   }, [draft])
 
-  const attach = useCallback(
+  const [uploading, setUploading] = useState(0)
+  const upload = useCallback(
     async (file: File | Blob, name: string, kind: AttachmentKind = 'image') => {
       let id: number | null
       // The card shows the name the backend kept, which may differ from the
@@ -317,17 +354,19 @@ export function InputBar({
 
       const current = draftRef.current
       const element = textarea.current
-      const activePrefix = commandDraft(current, rows)?.prefix.length ?? 0
+      const body = commandDraft(current, rows)?.body ?? current
+      const activePrefix = current.length - splitQuotes(body).rest.length
       const caret = element === null ? current.length : element.selectionStart + activePrefix
       const next = insertPlaceholder(current, caret, id, kind)
 
-      if (kind === 'image') {
+      if (!draftScope && kind === 'image') {
         const url = URL.createObjectURL(file)
         attachmentUrls.current.add(url)
         setAttachments(current => [...current, { id, kind, name: label, url }])
-      } else {
+      } else if (!draftScope) {
         setAttachments(current => [...current, { id, kind, name: label, size: file.size }])
       }
+      draftRef.current = next.text
       onDraftChange(next.text)
 
       requestAnimationFrame(() => {
@@ -339,8 +378,14 @@ export function InputBar({
         live.setSelectionRange(next.caret - activePrefix, next.caret - activePrefix)
       })
     },
-    [onDraftChange, rows],
+    [draftScope, onDraftChange, rows],
   )
+
+  const attach = useCallback(async (file: File | Blob, name: string, kind: AttachmentKind = 'image') => {
+    setUploading(count => count + 1)
+    try { await upload(file, name, kind) }
+    finally { setUploading(count => count - 1) }
+  }, [upload])
 
   /**
    * Say why an image was ignored, rather than swallowing it in silence.
@@ -415,7 +460,7 @@ export function InputBar({
       }
 
       if (row.hint !== undefined) {
-        const rest = typing ? '' : editorText.trim()
+        const rest = typing ? '' : draft.trim()
 
         onDraftChange(rest === '' ? `${row.name} ` : `${row.name} ${rest}`)
         textarea.current?.focus()
@@ -423,12 +468,12 @@ export function InputBar({
         return
       }
 
-      if (typing) onDraftChange('')
+      if (typing && !draftScope) onDraftChange('')
 
       onSubmit(row.name)
       textarea.current?.focus()
     },
-    [editorText, onDraftChange, onSubmit, typed],
+    [draft, draftScope, onDraftChange, onSubmit, typed],
   )
 
   const acceptFile = useCallback(
@@ -458,21 +503,23 @@ export function InputBar({
   const submit = useCallback(() => {
     const text = draft.trim()
 
-    if (text === '' || sendingNow) return
+    if (text === '' || sendingNow || sending || uploading) return
 
     setLauncher(false)
+    recalled.current = null
     onSubmit(text)
+    if (draftScope) return
     onDraftChange('')
     if (!text.startsWith('/')) {
       for (const url of attachmentUrls.current) URL.revokeObjectURL(url)
       attachmentUrls.current.clear()
       setAttachments([])
     }
-  }, [draft, onDraftChange, onSubmit, sendingNow])
+  }, [draft, draftScope, onDraftChange, onSubmit, sendingNow, sending, uploading])
 
   const sendNow = async () => {
     const text = draft.trim()
-    if (sendingNow || !onSendNow || steeringUnavailableReason(text) !== null) return
+    if (sendingNow || uploading || !onSendNow || steeringUnavailableReason(text) !== null) return
     setLauncher(false)
     const accepted = await onSendNow(text)
     // Keep text on failure, and never overwrite words typed during the RPC.
@@ -483,7 +530,8 @@ export function InputBar({
     (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if (event.key === 'Backspace' && prefix !== '' && event.currentTarget.selectionStart === 0 && event.currentTarget.selectionEnd === 0 && !event.nativeEvent.isComposing) {
         event.preventDefault()
-        onDraftChange(editorText)
+        if (quotes.length) onDraftChange(prefix.slice(0, -quotes.at(-1)!.source.length) + editorText)
+        else onDraftChange(editorText)
         return
       }
       // The file menu is checked first: it is anchored at the caret, so it is
@@ -564,6 +612,22 @@ export function InputBar({
         }
       }
 
+      if (getHistory && (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.nativeEvent.isComposing &&
+          event.currentTarget.selectionStart === editorText.length && event.currentTarget.selectionEnd === editorText.length) {
+        const current = recalled.current
+        if ((draft === '' && event.key === 'ArrowUp') || (current && current.text === draft)) {
+          const history = getHistory()
+          if (!history.length) return
+          event.preventDefault()
+          const index = Math.min(history.length - 1, (current?.index ?? -1) + (event.key === 'ArrowUp' ? 1 : -1))
+          const value = history[index] ?? ''
+          recalled.current = index >= 0 ? { index, text: value } : null
+          onDraftChange(value)
+          return
+        }
+      }
+
       // Enter sends, Shift+Enter opens a line. IME composition must never
       // submit: the Enter that commits a candidate is not a send.
       if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -571,11 +635,11 @@ export function InputBar({
         submit()
       }
     },
-    [accept, acceptFile, files, highlight, launcher, mention, menu, onDraftChange, submit, typed, prefix, editorText],
+    [accept, acceptFile, files, highlight, launcher, mention, menu, onDraftChange, submit, typed, prefix, editorText, getHistory, draft, quotes],
   )
 
   return (
-    <div className={[css.root, hero ? css.hero : ''].filter(Boolean).join(' ')}>
+    <div aria-busy={sending} className={[css.root, hero ? css.hero : ''].filter(Boolean).join(' ')}>
       {notice.text !== '' ? (
         <div
           className={[css.notice, notice.tone === 'error' ? css.noticeError : '']
@@ -594,7 +658,7 @@ export function InputBar({
           </div>
         )
       )}
-      <div className={css.card} ref={card}>
+      <fieldset className={css.card} ref={card} disabled={sending}>
         {mention !== null && files.length > 0 && (
           <div className={css.popover} role="listbox">
             {files.map((path, index) => (
@@ -736,6 +800,13 @@ export function InputBar({
             onDraftChange(claimed.body); textarea.current?.focus()
           }}><XIcon size={12} /></button>
         </div>}
+        {quotes.map((quote, index) => <div className={css.quoteChip} key={index}>
+          <span title={quote.text}>{quote.text}</span>
+          <button type="button" aria-label={`Remove quote ${index + 1}`} onClick={() => {
+            onDraftChange(commandPrefix + quotes.filter((_, i) => i !== index).map(item => item.source).join('') + editorText)
+            textarea.current?.focus()
+          }}><XIcon size={12} /></button>
+        </div>)}
         <div className={css.scroll}>
           <textarea
             aria-label="Message ClawCodex"
@@ -799,6 +870,7 @@ export function InputBar({
               void attach(file, file.name === '' ? 'pasted-image.png' : file.name)
             }}
             onChange={event => {
+              recalled.current = null
               // Typing takes over from the launcher: the draft now says what
               // the menu should show, or that it should not be open.
               setLauncher(false)
@@ -823,6 +895,7 @@ export function InputBar({
             rows={hero ? 2 : 1}
             spellCheck={false}
             value={editorText}
+            readOnly={sending}
           />
         </div>
         <div className={css.row}>
@@ -879,6 +952,7 @@ export function InputBar({
               value={approvalMode}
             />
             <ModelSelect
+              effort={{ options: effort, onChange: onEffortChange }}
               models={models}
               onChange={onModelChange}
               sessionModel={sessionModel}
@@ -903,7 +977,7 @@ export function InputBar({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={sendingNow || steeringUnavailableReason(draft) !== null}
+                disabled={sendingNow || uploading > 0 || steeringUnavailableReason(draft) !== null}
                 onClick={() => { void sendNow() }}
                 title={steeringUnavailableReason(draft) ?? 'Add to the active turn after the current step'}
               >
@@ -927,9 +1001,9 @@ export function InputBar({
             )}
             {(!running || draft.trim() !== '') && (
               <button
-                aria-label={running ? 'Queue' : 'Send'}
+                aria-label={sending ? 'Sending message' : running ? 'Queue' : 'Send'}
                 className={[css.primary, running ? css.queue : ''].filter(Boolean).join(' ')}
-                disabled={sendingNow || draft.trim() === ''}
+                disabled={sendingNow || uploading > 0 || draft.trim() === ''}
                 onClick={submit}
                 title={running ? 'Queue for the next turn (Enter)' : 'Send (Enter)'}
                 type="button"
@@ -939,7 +1013,7 @@ export function InputBar({
             )}
           </div>
         </div>
-      </div>
+      </fieldset>
     </div>
   )
 }

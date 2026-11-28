@@ -57,6 +57,23 @@ function mentionLabel(path: string): string {
 }
 
 export function projectUserText(text: string, options: UserTextOptions = {}): ReactNode {
+  // Only explicit blockquote lines get quote styling. Body prose retains its literal formatting.
+  const expression = /^ {0,3}>[^\r\n]*(?:\r?\n {0,3}>[^\r\n]*)*/gm
+  const parts: ReactNode[] = []
+  let offset = 0
+  for (const match of text.matchAll(expression)) {
+    const quote = match[0].replace(/^ {0,3}>[ \t]?/gm, '')
+    if (!quote.trim()) continue
+    if (offset < match.index) parts.push(<span key={`body-${offset}`}>{projectMentions(text.slice(offset, match.index), options)}</span>)
+    parts.push(<blockquote className={css.quote} key={match.index}>{quote}</blockquote>)
+    offset = match.index + match[0].length
+  }
+  if (!parts.length) return projectMentions(text, options)
+  if (offset < text.length) parts.push(<span key={`body-${offset}`}>{projectMentions(text.slice(offset), options)}</span>)
+  return parts
+}
+
+function projectMentions(text: string, options: UserTextOptions): ReactNode {
   const parts: ReactNode[] = []
   let cursor = 0
 

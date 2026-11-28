@@ -31,6 +31,8 @@ import { CodeBlock } from '../ui/primitives/CodeBlock.tsx'
 import { Menu } from '../ui/primitives/Menu.tsx'
 import { HtmlPreview, ImagePreview, PdfPreview } from './BytePreviews.tsx'
 import { changedSince } from './changed.ts'
+import { useImagePan } from '../ui/use-image-pan.ts'
+import { PathActions } from './PathActions.tsx'
 import { fileFailureLine } from './failure-line.ts'
 import { $navigation } from './store.ts'
 import {
@@ -88,6 +90,10 @@ export function scrollToLine(body: HTMLElement, line: number): void {
 
   if (!(row instanceof HTMLElement)) return
 
+  for (const previous of body.querySelectorAll('[data-line-flash]')) previous.removeAttribute('data-line-flash')
+  // Restart even when the reader follows the same link twice.
+  void row.offsetWidth
+  row.setAttribute('data-line-flash', '')
   body.scrollTop += row.getBoundingClientRect().top - body.getBoundingClientRect().top
 }
 
@@ -101,6 +107,7 @@ function splitPath(path: string): { dir: string; name: string } {
 export function TextPreview({ path, tabId }: TextPreviewProps) {
   const tabs = useStore($textTabs)
   const navigation = useStore($navigation)
+  const pan = useImagePan()
   const transcript = useStore($transcript)
   const workspace = useStore($workspace)
   const body = useRef<HTMLDivElement | null>(null)
@@ -215,9 +222,7 @@ export function TextPreview({ path, tabId }: TextPreviewProps) {
 
             return (
               <div
-                className={[css.line, number === line ? css.lineTarget : '']
-                  .filter(Boolean)
-                  .join(' ')}
+                className={css.line}
                 data-preview-line={number}
                 key={number}
               >
@@ -228,7 +233,7 @@ export function TextPreview({ path, tabId }: TextPreviewProps) {
           })}
         </pre>
       )),
-    [pages, line],
+    [pages],
   )
 
   if (state === undefined) {
@@ -239,6 +244,7 @@ export function TextPreview({ path, tabId }: TextPreviewProps) {
     )
   }
 
+  const canPan = viewer === 'image' && state.zoom !== 'fit'
   const next = loadedThrough + 1
   const reload = () => {
     void (whole ? reloadBytes(tabId, path) : reloadPages(tabId, path))
@@ -267,6 +273,7 @@ export function TextPreview({ path, tabId }: TextPreviewProps) {
           </span>
           <span className={css.pathName}>{shown.name}</span>
         </div>
+        <PathActions path={path} />
         {choices.length > 1 && (
           <Menu
             align="end"
@@ -335,6 +342,8 @@ export function TextPreview({ path, tabId }: TextPreviewProps) {
         ]
           .filter(Boolean)
           .join(' ')}
+        {...(canPan ? pan : {})}
+        data-pan={canPan || undefined}
         data-preview-body
         data-preview-viewer={viewer}
         onScroll={event => {

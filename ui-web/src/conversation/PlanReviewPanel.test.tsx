@@ -61,6 +61,19 @@ describe('PlanReviewPanel', () => {
     expect(screen.getByRole('button', { name: 'Approve, edit freely' })).toBeTruthy()
   })
 
+  it('previews a populated plan while keeping its approval pending', () => {
+    const onApprove = vi.fn()
+    const onReject = vi.fn()
+    const onPreview = vi.fn()
+    const view = render(<PlanReviewPanel onApprove={onApprove} onReject={onReject} onPreview={onPreview} plan={null} />)
+    expect(screen.queryByRole('button', { name: 'Open plan in sidebar' })).toBeNull()
+    view.rerender(<PlanReviewPanel onApprove={onApprove} onReject={onReject} onPreview={onPreview} plan={PLAN} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open plan in sidebar' }))
+    expect(onPreview).toHaveBeenCalledOnce()
+    expect(onApprove).not.toHaveBeenCalled()
+    expect(onReject).not.toHaveBeenCalled()
+  })
+
   it('reports which approval was chosen', () => {
     const onApprove = vi.fn()
     render(<PlanReviewPanel onApprove={onApprove} onReject={vi.fn()} plan={PLAN} />)
@@ -84,6 +97,13 @@ describe('PlanReviewPanel', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onReject).toHaveBeenCalled()
+  })
+
+  it('leaves the approval pending when Escape belongs to another dialog', () => {
+    const onReject = vi.fn()
+    render(<><PlanReviewPanel onApprove={vi.fn()} onReject={onReject} plan={PLAN} /><div role="dialog" aria-label="Workspace sidebar" /></>)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onReject).not.toHaveBeenCalled()
   })
 
   it('cannot be approved twice by a double click', () => {

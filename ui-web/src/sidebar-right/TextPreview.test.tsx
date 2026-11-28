@@ -289,7 +289,7 @@ describe('TextPreview', () => {
     const { container } = render(<TextPreview path="/repo/a.txt" tabId={TAB} />)
 
     await waitFor(() => {
-      expect(container.querySelector('[data-preview-line="2"]')?.className).toMatch(/lineTarget/)
+      expect(container.querySelector('[data-preview-line="2"]')?.hasAttribute('data-line-flash')).toBe(true)
     })
     await waitFor(() => {
       expect($textTabs.get()[TAB]?.answered).toBe(1)

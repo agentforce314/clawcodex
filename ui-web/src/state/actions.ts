@@ -10,7 +10,7 @@
 import { GatewayClient, type ConnectionState } from '../gateway/client.ts'
 import { steeringUnavailableReason } from '../conversation/steering.ts'
 import { apiGet, resolveBackend, type BackendTarget } from '../gateway/boot.ts'
-import { addDraftAttachment, adoptDraft, clearDraftAttachments, getDraft, resetDrafts } from './drafts.ts'
+import { addDraftAttachment, adoptDraft, clearDraftAttachments, getDraft, resetDrafts, setDraftText } from './drafts.ts'
 import type {
   ApprovalChoice,
   CommandEntry,
@@ -95,10 +95,13 @@ import {
 } from './transcript.ts'
 
 let client: GatewayClient | null = null
+// Local gateways can push the turn start and its first delta before replying to prompt.submit.
+let delivery: { sessionId: string; events: GatewayEvent[] } | null = null
 // Async session mutations capture this value before their request. Navigation
 // advances it immediately, so a late reply from the conversation being left
 // cannot overwrite the transcript or status line of the one being opened.
 let sessionNavigationEpoch = 0
+let rewindInFlight: { sessionId: string; epoch: number } | null = null
 const STEERING_NOTICE = 'Sent to the active turn. The agent will read it after the current step.'
 
 /**
@@ -135,6 +138,8 @@ export function gateway(): GatewayClient {
 /** Test seam: install a client with an injected socket factory. */
 export function setGatewayClient(next: GatewayClient | null): void {
   client = next
+  delivery = null
+  rewindInFlight = null
   $steeringSession.set(null)
   resetDrafts()
 }
@@ -145,6 +150,8 @@ function notice(text: string, tone: 'error' | 'info' = 'info'): void {
 
 function beginSessionNavigation(): void {
   sessionNavigationEpoch += 1
+  delivery = null
+  rewindInFlight = null
   attachInFlight = null
   $steeringSession.set(null)
   notice('')
@@ -344,6 +351,12 @@ function handleEvent(event: GatewayEvent): void {
 
   if (event.session_id !== undefined && event.session_id !== active) return
 
+  // Preserve wire order across the receipt, including reasoning, usage and errors from a fast agent.
+  if (delivery && event.session_id === delivery.sessionId && !event.type.startsWith('session.')) {
+    delivery.events.push(event)
+    return
+  }
+
   // The runtime was closed — by another window letting go of it, or by an
   // explicit close. The conversation stays on screen; dropping the id is what
   // makes the next prompt reconnect instead of failing on a dead session.
@@ -416,6 +429,10 @@ const CAPABILITIES = { ask_user_question: true }
  *   the same text the notice shows, for a dialog that wants to stay open on it.
  */
 export async function createSession(options: SessionSpawnOptions = {}): Promise<string | null> {
+  return (await spawnSession(options)).error ?? null
+}
+
+async function spawnSession(options: SessionSpawnOptions): Promise<{ sessionId?: string; error?: string }> {
   // The conversation on screen gives way only once the new session exists:
   // a refused create (a bad path, a folder that is not a repository) leaves
   // the reader where they were, with the reason, not on an empty hero.
@@ -457,7 +474,7 @@ export async function createSession(options: SessionSpawnOptions = {}): Promise<
       $sessionLoading.set(false)
     }
 
-    return errorText(error)
+    return { error: errorText(error) }
   }
 
   // The reader moved on while the backend was spawning (a row click during
@@ -466,7 +483,7 @@ export async function createSession(options: SessionSpawnOptions = {}): Promise<
   if (epoch !== sessionNavigationEpoch) {
     if (!isOnScreen(result)) letGoOfRuntime(result.session_id)
 
-    return null
+    return {}
   }
 
   releaseIdleRuntime()
@@ -482,7 +499,7 @@ export async function createSession(options: SessionSpawnOptions = {}): Promise<
   adoptSession(result)
   await applyPendingApprovalMode()
 
-  return null
+  return $sessionId.get() === result.session_id ? { sessionId: result.session_id } : {}
 }
 
 export async function resumeSession(storedId: string, cwd?: string): Promise<void> {
@@ -770,31 +787,39 @@ function adoptSession(result: SessionResumeResult): void {
 export async function retryLastTurn(): Promise<void> {
   const sessionId = $sessionId.get()
 
-  if (sessionId === null) return
+  if (sessionId === null || rewindInFlight || delivery || $transcript.get().running) return
 
-  const rewound = rewindLastTurn($transcript.get())
+  const transcript = $transcript.get()
+  const rewound = rewindLastTurn(transcript)
+  if (!rewound) return
 
-  if (rewound === null) return
-
-  try {
-    const result = await gateway().request<{ error?: string; ok?: boolean; removed?: number }>(
-      'session.rewind',
-      { session_id: sessionId, turns: 1 },
-    )
-
-    if (result.ok === false) {
-      notice(result.error === undefined || result.error === '' ? 'Could not retry' : result.error, 'error')
-
-      return
-    }
-  } catch (error) {
-    notice(errorText(error), 'error')
-
+  const original = transcript.nodes.findLast(node => node.kind === 'user')
+  if (original?.images?.length || original?.files?.length) {
+    notice('Edit the prompt and reattach its files to run it again.')
     return
   }
 
-  $transcript.set(rewound.state)
-  await submitPrompt(rewound.prompt)
+  const attempt = { sessionId, epoch: sessionNavigationEpoch }
+  const scope = $storedSessionId.get() ?? sessionId
+  rewindInFlight = attempt
+  try {
+    const result = await gateway().request<{ error?: string; ok?: boolean }>(
+      'session.rewind', { session_id: sessionId, turns: 1 },
+    )
+    if (rewindInFlight !== attempt || $sessionId.get() !== sessionId) return
+    if (result.ok === false) throw new Error(result.error || 'Could not retry')
+
+    $transcript.set(rewound.state)
+    rewindInFlight = null
+    if (await submitPrompt(rewound.prompt) === null && attempt.epoch === sessionNavigationEpoch) {
+      if (!getDraft(scope).text) setDraftText(scope, rewound.prompt)
+      else $queue.set([...$queue.get(), rewound.prompt])
+    }
+  } catch (error) {
+    if (attempt.epoch === sessionNavigationEpoch) notice(errorText(error), 'error')
+  } finally {
+    if (rewindInFlight === attempt) rewindInFlight = null
+  }
 }
 
 export async function interrupt(): Promise<void> {
@@ -871,97 +896,77 @@ async function applyPendingApprovalMode(): Promise<void> {
  * agent takes one turn at a time, and silently dropping the draft is the one
  * outcome a user cannot recover from.
  */
-export async function submitPrompt(text: string, spawn: SessionSpawnOptions = {}): Promise<void> {
+export async function submitPrompt(text: string, spawn: SessionSpawnOptions = {}): Promise<string | null> {
   const trimmed = text.trim()
-
-  if (trimmed === '') return
-
-  if ($transcript.get().running) {
-    $queue.set([...$queue.get(), trimmed])
-
-    return
-  }
-
-  // A saved session whose runtime is still attaching: the prompt is for THAT
-  // conversation, so wait for it rather than starting a session of its own.
-  if (attachInFlight !== null) await attachInFlight
+  if (!trimmed || rewindInFlight) return null
+  const startingScope = $storedSessionId.get()
+  const uploads = startingScope ? liveAttachments(trimmed, getDraft(startingScope).attachments) : []
+  const uploadRuntime = startingScope ? getDraft(startingScope).runtimeId : undefined
+  const waiting = attachInFlight
+  if (waiting && (!(await waiting) || $storedSessionId.get() !== startingScope)) return null
 
   if ($sessionId.get() === null) {
-    // On a saved session whose runtime is not attached — the attach failed,
-    // or another window closed it — the prompt is still for THAT
-    // conversation: reconnect it rather than start a session of its own,
-    // and if that fails the notice says so; a blank session would not be
-    // where the reader meant the prompt to go.
     const stored = $storedSessionId.get()
-
     if (stored !== null) {
-      await resumeSessionCore(stored, undefined, false)
-
-      if ($sessionId.get() === null) return
-    } else {
-      await createSession(spawn)
-
-      if ($sessionId.get() === null) return
-    }
+      if (!(await resumeSessionCore(stored, undefined, false))) return null
+    } else if (!(await spawnSession(spawn)).sessionId) return null
   }
 
-  if (trimmed.startsWith('/')) {
-    const handled = await runSlashCommand(trimmed)
-
-    if (handled) {
-      // A command ran in this session (a /loop, a /goal): it is in use.
-      markSessionUsed()
-
-      return
-    }
+  const scope = $storedSessionId.get() ?? $sessionId.get()
+  if (!scope || (uploads.length && uploadRuntime !== $sessionId.get())) return null
+  if ($transcript.get().running) {
+    $queue.set([...$queue.get(), trimmed])
+    return scope
   }
-
-  await send(trimmed)
+  if (trimmed.startsWith('/')) return await runSlashCommand(trimmed) ? scope : null
+  return await send(trimmed) ? scope : null
 }
 
-async function send(text: string, retried = false): Promise<boolean> {
+async function send(text: string, retried = false, display = text): Promise<boolean> {
   const sessionId = $sessionId.get()
-
-  if (sessionId === null) return false
-
-  const draftScope = $storedSessionId.get() ?? sessionId
-  const live = liveAttachments(text, getDraft(draftScope).attachments)
+  if (sessionId === null || delivery) return false
+  const scope = $storedSessionId.get() ?? sessionId
+  const pendingAttachments = getDraft(scope).attachments
+  const live = liveAttachments(text, pendingAttachments)
   const images = live.flatMap(({ id, kind, name, url }) =>
     kind === 'image' && url !== undefined ? [{ name, placeholder: placeholderFor(id, 'image'), url }] : [],
   )
   const files = live.flatMap(({ id, kind, name, size }) =>
     kind === 'file' ? [{ name, placeholder: placeholderFor(id, 'file'), ...(size !== undefined && { size }) }] : [],
   )
-  clearDraftAttachments(draftScope)
-  $transcript.set(markTurnStarted(appendUserMessage($transcript.get(), text, images, files)))
-  $trajectory.set(recordPrompt($trajectory.get(), text))
-  notice('')
-
+  const epoch = sessionNavigationEpoch
+  const attempt = { sessionId, events: [] as GatewayEvent[] }
+  delivery = attempt
   try {
-    await gateway().request('prompt.submit', { session_id: sessionId, text })
-    markSessionUsed()
-    return true
+    const reply = await gateway().request<{ ok?: boolean; error?: string }>('prompt.submit', { session_id: sessionId, text })
+    if (reply.ok === false) throw new Error(reply.error || 'Prompt was refused')
   } catch (error) {
-    // The runtime is gone — closed by another window, or lost to a backend
-    // restart behind the reconnect. The conversation is not: reconnect it
-    // and send once more. Once only, so a backend that keeps refusing
-    // surfaces the error instead of a loop.
-    const stored = $storedSessionId.get()
-
-    if (!retried && stored !== null && isUnknownSession(error)) {
+    if (delivery !== attempt || $sessionId.get() !== sessionId) return false
+    delivery = null
+    if (!retried && isUnknownSession(error)) {
       $sessionId.set(null)
-
-      const result = await resumeSessionCore(stored, undefined, false)
-
-      if (result !== null && $sessionId.get() !== null) {
-        return send(text, true)
-      }
+      const result = await resumeSessionCore(scope, undefined, false)
+      // Attachment receipts belong to the original runtime. adoptDraft tells the reader to reattach.
+      if (result && (!live.length || result.session_id === sessionId)) return send(text, true, display)
+      return false
     }
-
+    for (const event of attempt.events) {
+      if (event.type !== 'message.start') handleEvent(event)
+    }
     notice(errorText(error), 'error')
-    $transcript.set({ ...$transcript.get(), running: false })
     return false
+  } finally {
+    if (delivery === attempt) delivery = null
   }
+  clearDraftAttachments(scope, pendingAttachments)
+  if (epoch === sessionNavigationEpoch && $sessionId.get() === sessionId) {
+    $transcript.set(markTurnStarted(appendUserMessage($transcript.get(), display, images, files)))
+    $trajectory.set(recordPrompt($trajectory.get(), display))
+    markSessionUsed()
+    notice('')
+    for (const event of attempt.events) handleEvent(event)
+  }
+  return true
 }
 
 /** Add text to the live query without interrupting its tools or starting a turn. */
@@ -1039,7 +1044,10 @@ function drainQueue(): void {
   const [next, ...rest] = queued
   $queue.set(rest)
 
-  if (next !== undefined) void send(next)
+  const scope = $storedSessionId.get()
+  if (next !== undefined) void send(next).then(accepted => {
+    if (!accepted && $storedSessionId.get() === scope) $queue.set([next, ...$queue.get()])
+  })
 }
 
 export function dequeue(index: number): void {
@@ -1047,9 +1055,7 @@ export function dequeue(index: number): void {
 }
 
 /**
- * Run a slash command server-side. Returns true when the command was fully
- * handled (its output is the answer); false when the caller should fall
- * through to a normal prompt.
+ * A command is accepted when its output arrives or its expanded skill prompt is accepted.
  */
 async function runSlashCommand(input: string): Promise<boolean> {
   const sessionId = $sessionId.get()
@@ -1062,16 +1068,15 @@ async function runSlashCommand(input: string): Promise<boolean> {
       command: input.slice(1),
     })
 
+    if ($sessionId.get() !== sessionId) return false
     if (result.type === 'skill') {
       // A skill expands to a prompt: submit the expansion as this turn, with
       // the command the user typed shown as the user bubble.
-      $transcript.set(markTurnStarted(appendUserMessage($transcript.get(), input)))
-      await gateway().request('prompt.submit', { session_id: sessionId, text: result.message })
-
-      return true
+      return send(result.message, false, input)
     }
 
     $transcript.set(appendUserMessage($transcript.get(), input))
+    markSessionUsed()
     notice(result.output)
     void refreshUsage()
 
@@ -1081,9 +1086,8 @@ async function runSlashCommand(input: string): Promise<boolean> {
 
     return true
   } catch (error) {
-    notice(errorText(error), 'error')
-
-    return true
+    if ($sessionId.get() === sessionId) notice(errorText(error), 'error')
+    return false
   }
 }
 

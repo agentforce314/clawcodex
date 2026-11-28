@@ -1,3 +1,5 @@
+import { fileMention } from './composer-target.ts'
+
 /**
  * The `@` file-mention token in a draft.
  *
@@ -58,7 +60,9 @@ export function applyMention(
   token: MentionToken,
   path: string,
 ): { caret: number; text: string } {
-  const insertion = `@${path} `
+  const mention = fileMention(path)
+  if (!mention) return { caret: token.end, text }
+  const insertion = mention + ' '
   const next = text.slice(0, token.start) + insertion + text.slice(token.end)
 
   return { caret: token.start + insertion.length, text: next }

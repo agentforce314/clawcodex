@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { EffortOptionsResult } from '../gateway/protocol.ts'
-import { Menu, type MenuEntry } from '../ui/primitives/Menu.tsx'
+import { Menu, type MenuItem } from '../ui/primitives/Menu.tsx'
 import { ChevronDownIcon } from '../ui/icons.tsx'
 import css from './Pickers.module.css'
 
@@ -29,7 +29,7 @@ function label(level: string): string {
  * prepends it, since 'let the provider decide' is meaningful exactly when some
  * real level is also on offer" — so it is added here, and only here.
  */
-export function buildEffortMenu(levels: string[]): MenuEntry[] {
+export function buildEffortMenu(levels: string[]): MenuItem[] {
   const rungs = levels.filter(level => level !== 'auto')
 
   if (rungs.length === 0) return []
@@ -103,4 +103,31 @@ export function EffortSelect({ disabled = false, onChange, options }: EffortSele
       side="top"
     />
   )
+}
+
+/** Native range input provides pointer scrubbing and keyboard steps for the active model's ladder. */
+export function EffortScale({ options, onChange, disabled }: EffortSelectProps) {
+  const items = buildEffortMenu(options.levels ?? [])
+  const [preview, setPreview] = useState<number | null>(null)
+  if (!options.supported || !items.length) return null
+  const current = Math.max(0, items.findIndex(item => item.id === (options.current || 'auto')))
+  const index = preview ?? current
+  const item = items[index] ?? items[current]!
+  return <label className={css.effortScale}>
+    <span>Reasoning effort <strong>{item.label}</strong></span>
+    <input aria-label="Reasoning effort" aria-valuetext={String(item.label)} disabled={disabled}
+      type="range" min={0} max={items.length - 1} step={1} value={index}
+      onPointerDown={() => setPreview(current)}
+      onChange={event => {
+        const value = Number(event.currentTarget.value)
+        if (preview === null) onChange(items[value]!.id)
+        else setPreview(value)
+      }}
+      onPointerCancel={() => setPreview(null)}
+      onPointerUp={event => {
+        const value = Number(event.currentTarget.value)
+        setPreview(null)
+        if (current !== value) onChange(items[value]!.id)
+      }} />
+  </label>
 }

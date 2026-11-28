@@ -156,3 +156,8 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+
+.document { height: 100%; overflow: auto; padding: 12px 16px; }
+.document header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.document h2 { margin: 0; font-size: 16px; }
+.document button { border: 0; border-radius: 5px; padding: 4px 6px; background: var(--cc-alias-interactive-bg-hover); color: inherit; cursor: pointer; }

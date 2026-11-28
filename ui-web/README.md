@@ -360,7 +360,7 @@ the time go".
   across it to filter the ledger to a time range.
 - **Ledger** — one line per operation, foldable by turn and by step.
 - **Inspector** — Summary (tokens, model, stop reason, request timing),
-  Preview (rendered content), Raw (the record as JSON).
+  Preview (rendered content), Result (gateway and rendered tool output), Raw (the record as JSON).
 
 ### Where the numbers come from
 
@@ -405,6 +405,12 @@ Reviewed DeepSeek Harness from `687f282e86` through `4b399c39a6` (November 27). 
 | Session panel | `968223aaa2`, `6df95fd991`, `5b10652f55` | The header toggle docks session information beside wide chats and opens it over smaller chats. The panel shows the working folder, active tasks and subagents first, touched files and tool counts. Expand long lists, drag sections or focus a grip and use the arrow keys to reorder. |
 | Read a second session | `5a7589bf89` | Drag a session to the right edge or choose **Open in sidebar** from its row. The reader uses a saved snapshot. **Reload** reads it again. The main composer stays attached to its conversation. |
 | Copy a conversation | Session Markdown export | **Copy as Markdown** in the session row menu or side reader exports the selected conversation with tool activity folded and attachment names included. |
+| Prompt history and quotes | `99f8afd16f`, `0e49f443dd` | In an empty composer, press ↑ to recall earlier prompts and ↓ to move forward. Select text in a message and choose **Quote selection**. Each quote can be removed and survives a reload with the draft. |
+| File references | `712292efa8` | Open the actions beside a workspace file, folder or preview and choose **Add to chat** to insert its path at the caret. **Copy path** copies its full path. |
+| Prompt delivery and retry | `2c2574ade6`, `2eb0df5628` | The editor keeps the pending draft until the gateway accepts it. A refusal keeps its text and uploads available. **Retry turn** on a failed response uses the ClawCodex rewind operation. |
+| Model reasoning effort | `94829d14f3` | The model picker shows a reasoning slider for the active model when its provider reports supported levels. Use the arrow keys or drag to change the session setting. |
+| Reading long chats and tool results | `0a228f0a6a`, `6287b3f387` | Scroll toward the start to load earlier turns in place. A tool's **Trajectory → Result** tab shows the gateway result and rendered output together. |
+| Plans, images and source lines | `d687acbe4f`, `31bd06d503`, `dbf7d54a18` | **Open plan in sidebar** keeps a snapshot available after review. Drag a zoomed image to pan. Workspace previews can save the original image bytes. Opening a source line highlights it briefly. |
 
 Live sharing, forge reviews, standalone schedules, native terminal control and account/plugin management require DeepSeek Harness host services. The web port uses ClawCodex’s existing worktrees, commands, providers and permissions.
 

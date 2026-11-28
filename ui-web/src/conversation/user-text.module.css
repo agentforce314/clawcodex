@@ -31,3 +31,5 @@
   text-decoration: underline dotted;
   text-underline-offset: 3px;
 }
+
+.quote { margin: 0; padding: 3px 9px; border-inline-start: 3px solid var(--cc-alias-state-business-primary); color: var(--cc-alias-label-secondary); white-space: pre-wrap; }

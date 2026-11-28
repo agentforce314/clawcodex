@@ -1,0 +1,8 @@
+.row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.row > :first-child:not(.more) { flex: 1; min-width: 0; }
+.more, .menu button { border: 0; border-radius: 5px; background: transparent; color: var(--cc-alias-label-secondary); cursor: pointer; }
+.more { flex: none; padding: 2px 6px; font-size: 15px; }
+.more:hover, .menu button:hover { background: var(--cc-alias-interactive-bg-hover); }
+.menu { position: fixed; z-index: 100; display: grid; padding: 5px; min-width: 144px; background: var(--cc-specific-menu); border: 1px solid var(--cc-alias-border-l2); border-radius: 9px; box-shadow: var(--cc-shadow-lv2); }
+.menu button { padding: 6px 10px; text-align: start; }
+.menu button:disabled { opacity: .45; cursor: default; }

@@ -109,33 +109,39 @@ export function ImagePreview({ data, path, zoom = 'fit' }: { data: Uint8Array; p
   const name = path.split(/[/\\]/).filter(Boolean).at(-1) ?? path
 
   return (
-    <div className={css.imageFrame} data-preview-image="" style={{ width: zoom === 'fit' ? '100%' : undefined }}>
-      {state === 'loading' && <p className={css.viewerStatus}>Preparing the preview…</p>}
-      {state === 'failed' && (
-        <p className={css.viewerStatus} role="alert">
-          This image could not be decoded.
-        </p>
-      )}
-      {/* SVG arrives through an img, which keeps the browser in its static
-          image mode: no scripts, no external loads. */}
-      <img
-        alt={`Preview of ${name}`}
-        className={css.image}
-        style={{ maxWidth: zoom === 'fit' ? '100%' : undefined, width: zoom !== 'fit' && naturalWidth > 0 ? naturalWidth * zoom : undefined }}
-        decoding="async"
-        draggable={false}
-        hidden={state !== 'ready'}
-        onError={() => {
-          setState('failed')
-        }}
-        onLoad={event => {
-          setNaturalWidth(event.currentTarget.naturalWidth)
-          setState('ready')
-        }}
-        referrerPolicy="no-referrer"
-        src={url}
-      />
-    </div>
+    <>
+      <a className={css.original} href={url} download={name} onDragStart={event => {
+        event.dataTransfer.items.add(new File([data as BlobPart], name, { type: mediaType }))
+        event.dataTransfer.setData('DownloadURL', `${mediaType}:${name}:${url}`)
+      }}>Save original image</a>
+      <div className={css.imageFrame} data-preview-image="" style={{ width: zoom === 'fit' ? '100%' : undefined }}>
+        {state === 'loading' && <p className={css.viewerStatus}>Preparing the preview…</p>}
+        {state === 'failed' && (
+          <p className={css.viewerStatus} role="alert">
+            This image could not be decoded.
+          </p>
+        )}
+        {/* SVG arrives through an img, which keeps the browser in its static
+            image mode: no scripts, no external loads. */}
+        <img
+          alt={`Preview of ${name}`}
+          className={css.image}
+          style={{ maxWidth: zoom === 'fit' ? '100%' : undefined, width: zoom !== 'fit' && naturalWidth > 0 ? naturalWidth * zoom : undefined }}
+          decoding="async"
+          draggable={false}
+          hidden={state !== 'ready'}
+          onError={() => {
+            setState('failed')
+          }}
+          onLoad={event => {
+            setNaturalWidth(event.currentTarget.naturalWidth)
+            setState('ready')
+          }}
+          referrerPolicy="no-referrer"
+          src={url}
+        />
+      </div>
+    </>
   )
 }
 

@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 
+import { ComposerContext, type ComposerTarget } from './conversation/composer-target.ts'
 import { ConversationRoot } from './conversation/ConversationRoot.tsx'
 import { SettingsOverlay } from './settings/SettingsOverlay.tsx'
 import { SidebarRight } from './sidebar-right/SidebarRight.tsx'
@@ -55,6 +56,7 @@ function BootScreen({ error }: { error: string }) {
  * than reaching for the socket.
  */
 export function App() {
+  const composer = useRef<ComposerTarget | null>(null)
   const phase = useStore($bootPhase)
   const error = useStore($bootError)
   const detailsOpen = useStore($detailsOpen)
@@ -118,7 +120,7 @@ export function App() {
   if (phase !== 'ready') return <BootScreen error={phase === 'failed' ? error : ''} />
 
   return (
-    <>
+    <ComposerContext.Provider value={composer}>
       <AppFrame
         conversation={<ConversationRoot />}
         details={detailsOpen ? <SidebarRight /> : null}
@@ -128,6 +130,6 @@ export function App() {
           they are opened from. */}
       <SettingsOverlay />
       <NewSessionDialog />
-    </>
+    </ComposerContext.Provider>
   )
 }

@@ -70,7 +70,7 @@ function previewOf(record: TrajectoryRecord): { markdown: boolean; text: string 
 
     return {
       markdown: false,
-      text:
+      text: record.endedAt === null ? 'Running…' :
         record.error ??
         result?.output ??
         result?.content ??
@@ -129,7 +129,7 @@ export function TrajectoryDetails({ onClose, record }: TrajectoryDetailsProps) {
             role="tab"
             type="button"
           >
-            {id === 'summary' ? 'Summary' : id === 'preview' ? 'Preview' : 'Raw'}
+            {id === 'summary' ? 'Summary' : id === 'preview' ? (record.kind === 'tool' ? 'Result' : 'Preview') : 'Raw'}
           </button>
         ))}
       </div>
@@ -213,6 +213,12 @@ export function TrajectoryDetails({ onClose, record }: TrajectoryDetailsProps) {
           </>
         )}
 
+        {tab === 'preview' && record.kind === 'tool' && <>
+          <div className={css.sectionTitle}>Gateway result</div>
+          {record.result || record.error ? <pre className={css.raw}>{JSON.stringify(record.error ? { error: record.error, result: record.result } : record.result, null, 2)}</pre>
+            : <div className={css.empty}>{record.endedAt === null ? 'Waiting for the tool…' : 'No recorded result.'}</div>}
+          <div className={css.sectionTitle}>Rendered output</div>
+        </>}
         {tab === 'preview' &&
           (preview.text === '' ? (
             <div className={css.empty}>Nothing to preview.</div>

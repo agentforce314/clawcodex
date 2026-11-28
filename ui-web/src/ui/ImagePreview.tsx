@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useImagePan } from './use-image-pan.ts'
 import css from './ImagePreview.module.css'
 
 /** Accessible full-size image inspection, shared by sent attachments and Markdown images. */
@@ -15,6 +16,7 @@ export function ExpandableImage({ src, alt, title, className }: { src: string; a
 
 function ImageDialog({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const pan = useImagePan()
   const [actual, setActual] = useState(false)
   useEffect(() => {
     const previous = document.activeElement
@@ -28,7 +30,7 @@ function ImageDialog({ src, alt, onClose }: { src: string; alt: string; onClose:
       <button type="button" onClick={() => setActual(value => !value)}>{actual ? 'Fit image' : 'Actual size'}</button>
       <button type="button" onClick={onClose} aria-label="Close image preview">Close</button>
     </div>
-    <div className={css.viewport}><img className={actual ? css.actual : css.fit} src={src} alt={alt} referrerPolicy="no-referrer" /></div>
+    <div className={css.viewport} {...pan} data-pan={actual || undefined} tabIndex={0}><img draggable={false} className={actual ? css.actual : css.fit} src={src} alt={alt} referrerPolicy="no-referrer" /></div>
   </dialog>, document.body)
 }
 

@@ -23,12 +23,13 @@ import { closeDetails, openDetails } from '../state/layout.ts'
 import { resetTree } from './files-store.ts'
 import { forgetTextTab, resetTextTabs } from './text-store.ts'
 
-export type SidebarTabKind = 'conversation' | 'files' | 'guide' | 'session' | 'text'
+export type SidebarTabKind = 'conversation' | 'document' | 'files' | 'guide' | 'session' | 'text'
 
 export interface SidebarTab {
   /** The file's absolute path for `text`; empty for the page tabs. */
   address: string
   id: string
+  content?: string
   kind: SidebarTabKind
   /** Captured when the tab opens and never rewritten. */
   title: string
@@ -99,6 +100,15 @@ export function openPage(kind: 'files' | 'session', replace?: string): void {
   }
 
   focus(wanted.id)
+}
+
+/** A plan snapshot stays readable after the approval that supplied it has closed. */
+export function openPlanDocument(id: string, content: string): void {
+  const tabId = `document:plan:${id}`
+  const tab: SidebarTab = { id: tabId, address: '', kind: 'document', title: 'Plan', content }
+  const tabs = $tabs.get()
+  $tabs.set(tabs.some(item => item.id === tabId) ? tabs.map(item => item.id === tabId ? tab : item) : [...tabs, tab])
+  focus(tabId)
 }
 
 export const SESSION_DRAG_TYPE = 'application/x-clawcodex-session'

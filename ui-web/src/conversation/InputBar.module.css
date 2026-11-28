@@ -41,6 +41,9 @@
 }
 
 .card {
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
   position: relative; /* overlay anchor for the slash popover */
   box-sizing: border-box;
   display: flex;
@@ -526,3 +529,7 @@
   border-radius: 8px; background: var(--cc-alias-interactive-bg-hover); font: var(--cc-font-xs-13);
 }
 .commandChip button { display: flex; border: 0; padding: 2px; background: transparent; color: inherit; cursor: pointer; }
+
+.quoteChip { display: flex; align-items: center; gap: 8px; margin: 0 12px; padding: 4px 8px; border-left: 3px solid var(--cc-alias-state-business-primary); background: var(--cc-alias-interactive-bg-hover); border-radius: 4px; }
+.quoteChip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-alias-label-secondary); font-size: 13px; }
+.quoteChip button { flex: none; display: grid; place-items: center; padding: 4px; border: 0; background: none; color: inherit; cursor: pointer; }
