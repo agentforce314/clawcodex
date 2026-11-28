@@ -557,6 +557,10 @@ function isMethodMissing(error: unknown): boolean {
   return errorText(error).includes('method not found')
 }
 
+export function readSessionHistory(id: string): Promise<SessionHistoryResult> {
+  return gateway().request<SessionHistoryResult>('session.history', { session_id: id })
+}
+
 /** Put a stored transcript on screen: nodes, timings, title and session facts. */
 function showStoredTranscript(stored: SessionHistoryResult | SessionResumeResult): void {
   if (stored.title !== undefined && stored.title !== '') $sessionTitle.set(stored.title)
@@ -633,7 +637,7 @@ async function resumeSessionCore(
   let history: SessionHistoryResult | null = null
 
   try {
-    history = await gateway().request<SessionHistoryResult>('session.history', { session_id: storedId })
+    history = await readSessionHistory(storedId)
   } catch (error) {
     if (epoch !== sessionNavigationEpoch) return null
 

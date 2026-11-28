@@ -9,7 +9,7 @@ import { AppFrame } from './layout/AppFrame.tsx'
 import { NewSessionDialog, openNewSessionDialog } from './sidebar/NewSessionDialog.tsx'
 import { Sidebar } from './sidebar/Sidebar.tsx'
 import { start } from './state/actions.ts'
-import { $detailsOpen, $detailsWidth, openDetails, toggleSidebar } from './state/layout.ts'
+import { $detailsOpen, openDetails, toggleSidebar } from './state/layout.ts'
 import { $bootError, $bootPhase, $sessionId, $workspace } from './state/store.ts'
 import { installReading } from './state/preferences.ts'
 import { installTheme } from './state/theme.ts'
@@ -90,7 +90,7 @@ export function App() {
       if (event.key === 'i') {
         event.preventDefault()
 
-        if ($detailsWidth.get() === 0) openDetails()
+        if (!$detailsOpen.get()) openDetails()
         else closeSidebar()
 
         return

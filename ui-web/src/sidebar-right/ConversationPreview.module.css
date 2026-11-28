@@ -1,0 +1,9 @@
+.preview { height: 100%; overflow: auto; padding: 12px 16px; overflow-wrap: anywhere; }
+.preview header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.preview h2 { flex: 1 1 150px; font-size: 15px; margin: 0; }
+.preview h3 { color: var(--cc-alias-label-tertiary); font-size: 12px; margin-bottom: 6px; }
+.preview section { margin: 16px 0; }
+.preview button { padding: 4px 6px; border: 0; border-radius: 5px; color: var(--cc-alias-label-secondary); background: var(--cc-alias-interactive-bg-hover); cursor: pointer; }
+.preview details { margin: 8px 0; font-size: 13px; }
+.preview summary { cursor: pointer; }
+.preview pre, .prompt { white-space: pre-wrap; }

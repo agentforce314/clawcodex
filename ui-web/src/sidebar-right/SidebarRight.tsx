@@ -17,8 +17,9 @@
 
 import { useStore } from '@nanostores/react'
 
-import { CollapseIcon, CompassIcon, ExpandIcon, LayersIcon, PlusIcon, XIcon } from '../ui/icons.tsx'
+import { CollapseIcon, CompassIcon, ExpandIcon, LayersIcon, MessageIcon, PlusIcon, XIcon } from '../ui/icons.tsx'
 import { FileTypeIcon } from '../ui/primitives/FileTypeIcon.tsx'
+import { ConversationPreview } from './ConversationPreview.tsx'
 import { FilesTree } from './FilesTree.tsx'
 import { GuideTab } from './GuideTab.tsx'
 import { SessionTab } from './SessionTab.tsx'
@@ -37,6 +38,7 @@ import {
 import css from './SidebarRight.module.css'
 
 function TabBody({ tab }: { tab: SidebarTab }) {
+  if (tab.kind === 'conversation') return <ConversationPreview key={tab.id} id={tab.address} title={tab.title} />
   if (tab.kind === 'session') return <SessionTab />
   if (tab.kind === 'files') return <FilesTree />
   if (tab.kind === 'guide') return <GuideTab tabId={tab.id} />
@@ -46,6 +48,7 @@ function TabBody({ tab }: { tab: SidebarTab }) {
 
 /** The chip's leading glyph: what kind of thing the tab holds. */
 function ChipIcon({ tab }: { tab: SidebarTab }) {
+  if (tab.kind === 'conversation') return <MessageIcon size={14} />
   if (tab.kind === 'session') return <LayersIcon size={14} />
   if (tab.kind === 'files') return <FileTypeIcon kind="folder" size={14} />
   if (tab.kind === 'guide') return <CompassIcon size={14} />

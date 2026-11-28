@@ -75,7 +75,7 @@ describe('workspaceRows', () => {
     const rows = workspaceRows(['/work/alpha', '/other/alpha', '/work/beta'])
 
     expect(rows.map(row => ('label' in row ? row.label : null))).toEqual(['alpha', 'alpha', 'beta'])
-    expect(rows.map(row => ('hint' in row ? row.hint : undefined))).toEqual(['/work/alpha', '/other/alpha', undefined])
+    expect(rows.map(row => ('hint' in row ? row.hint : undefined))).toEqual(['work/alpha', 'other/alpha', undefined])
   })
 })
 

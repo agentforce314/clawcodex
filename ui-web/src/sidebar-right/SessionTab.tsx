@@ -1,15 +1,52 @@
 import { useStore } from '@nanostores/react'
-import { useMemo } from 'react'
+import { atom } from 'nanostores'
+import { useMemo, useState, type ReactNode } from 'react'
+
+import { openSubagent } from '../state/actions.ts'
+import { subagentCatalog } from '../state/subagents.ts'
+import { currentTodos, type TodoProgressStatus } from '../state/todo-progress.ts'
 
 import { FILE_TOOLS, shortPath, toolFilePath } from '../conversation/tool-view.ts'
 import { $contextUsage, $sessionId, $transcript, $workspace } from '../state/store.ts'
-import { openFile } from './store.ts'
+import { basename, openFile, openPage } from './store.ts'
 import css from './SessionTab.module.css'
 
 const VERBS: Record<string, string> = {
   edit_file: 'edited',
   read_file: 'read',
   write_file: 'wrote',
+}
+
+const TITLES = { tasks: 'Tasks', agents: 'Subagents', files: 'Files touched', tools: 'Tool runs' } as const
+type Section = keyof typeof TITLES
+const DEFAULT_ORDER: Section[] = ['tasks', 'agents', 'files', 'tools']
+const ORDER_KEY = 'clawcodex.web.session-panel.sections'
+function readOrder(): Section[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(ORDER_KEY) ?? 'null')
+    if (Array.isArray(saved)) return [...new Set([...saved.filter((id): id is Section => DEFAULT_ORDER.includes(id)), ...DEFAULT_ORDER])]
+  } catch { /* Use the default order when storage is unavailable. */ }
+  return DEFAULT_ORDER
+}
+const $order = atom(readOrder())
+function moveSection(from: Section, to: Section) {
+  const order = [...$order.get()]
+  const dest = order.indexOf(to)
+  order.splice(order.indexOf(from), 1)
+  order.splice(dest, 0, from)
+  $order.set(order)
+  try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)) } catch { /* In-memory preference. */ }
+}
+
+function PanelList({ rows, empty }: { rows: ReactNode[]; empty?: string }) {
+  const [expanded, setExpanded] = useState(false)
+  if (!rows.length) return <div className={css.empty}>{empty}</div>
+  return <>
+    <ul className={css.list}>{expanded ? rows : rows.slice(0, 5)}</ul>
+    {rows.length > 5 && <button type="button" className={css.more} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Show less' : `Show ${rows.length - 5} more`}
+    </button>}
+  </>
 }
 
 /**
@@ -20,7 +57,7 @@ const VERBS: Record<string, string> = {
  * from the same nodes, so there is no second source of truth to drift. Each
  * file listed opens in this same column, one tab over.
  */
-export function SessionTab() {
+export function SessionTab({ onNavigate }: { onNavigate?: () => void } = {}) {
   const transcript = useStore($transcript)
   const workspace = useStore($workspace)
   const sessionId = useStore($sessionId)
@@ -62,13 +99,38 @@ export function SessionTab() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1])
   }, [transcript.nodes])
 
+  const order = useStore($order)
+  const [dragged, setDragged] = useState<Section | null>(null)
+  const tasks = useMemo(() => {
+    const priority: Record<TodoProgressStatus, number> = { in_progress: 0, pending: 1, completed: 2 }
+    return currentTodos(transcript.nodes).sort((a, b) => priority[a.status] - priority[b.status])
+  }, [transcript.nodes])
+  const agents = useMemo(() => subagentCatalog(transcript.nodes, transcript.agents)
+    .sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running')), [transcript.nodes, transcript.agents])
+  const rows: Record<Section, ReactNode[]> = {
+    tasks: tasks.map((task, index) => <li className={css.toolRow} key={task.id ?? index}>
+      <span>{task.content}</span><small>{task.status.replace('_', ' ')}</small></li>),
+    agents: agents.map(agent => <li className={css.fileRow} key={agent.key}>
+      <button className={css.filePath} type="button" onClick={() => { openSubagent(agent.key); onNavigate?.() }}>{agent.label}</button>
+      <small>{agent.status}</small></li>),
+    files: files.map(([path, verb]) => <li className={css.fileRow} key={path}>
+      <button className={css.filePath} type="button" title={path}
+        onClick={() => { openFile(path); onNavigate?.() }}>{shortPath(path, workspace)}</button>
+      <span className={css.fileVerb}>{verb}</span></li>),
+    tools: toolCounts.map(([name, count]) => <li className={css.toolRow} key={name}>
+      <span>{name}</span><span className={css.toolCount}>{count}</span></li>),
+  }
+  const visible = order.filter(id => rows[id].length || (!onNavigate && (id === 'files' || id === 'tools')))
   const info = transcript.info
 
   return (
     <div className={css.root}>
       <div className={css.body}>
         <section className={css.section}>
-          <div className={css.sectionTitle}>Details</div>
+          <div className={css.sectionTitle}>Environment</div>
+          {workspace && <button className={css.folder} type="button" title={workspace} onClick={() => { openPage('files'); onNavigate?.() }}>
+            <strong>{basename(workspace)}</strong><span>{workspace.slice(0, -basename(workspace).length)}</span>
+          </button>}
           <dl className={css.facts}>
             <dt>Model</dt>
             <dd title={info.model}>{info.model ?? '—'}</dd>
@@ -92,8 +154,6 @@ export function SessionTab() {
             )}
             <dt>Approvals</dt>
             <dd>{info.approval_mode ?? '—'}</dd>
-            <dt>Workspace</dt>
-            <dd title={workspace}>{workspace === '' ? '—' : workspace}</dd>
             <dt>Session</dt>
             <dd title={sessionId ?? undefined}>{sessionId ?? 'not started'}</dd>
             {usage?.total_tokens !== undefined && (
@@ -108,46 +168,24 @@ export function SessionTab() {
           </dl>
         </section>
 
-        <section className={css.section}>
-          <div className={css.sectionTitle}>Files touched</div>
-          {files.length === 0 ? (
-            <div className={css.empty}>No files touched yet.</div>
-          ) : (
-            <ul className={css.list}>
-              {files.map(([path, verb]) => (
-                <li className={css.fileRow} key={path}>
-                  <button
-                    className={css.filePath}
-                    onClick={() => {
-                      openFile(path)
-                    }}
-                    title={path}
-                    type="button"
-                  >
-                    {shortPath(path, workspace)}
-                  </button>
-                  <span className={css.fileVerb}>{verb}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className={css.section}>
-          <div className={css.sectionTitle}>Tool runs</div>
-          {toolCounts.length === 0 ? (
-            <div className={css.empty}>No tools have run yet.</div>
-          ) : (
-            <ul className={css.list}>
-              {toolCounts.map(([name, count]) => (
-                <li className={css.toolRow} key={name}>
-                  <span>{name}</span>
-                  <span className={css.toolCount}>{count}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {visible.map((id, index) => <section key={id} className={css.section}
+          onDragOver={event => { if (dragged) event.preventDefault() }}
+          onDrop={event => { if (dragged) { event.preventDefault(); moveSection(dragged, id); setDragged(null) } }}>
+          <div className={css.sectionTitle}>
+            {TITLES[id]}
+            {visible.length > 1 && <button type="button" draggable className={css.grip}
+              aria-label={`Move ${TITLES[id]}`} title="Drag to reorder, or use the up and down arrow keys"
+              onDragStart={event => { event.dataTransfer.setData('text/plain', TITLES[id]); setDragged(id) }}
+              onDragEnd={() => setDragged(null)}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                event.preventDefault()
+                const next = visible[index + (event.key === 'ArrowUp' ? -1 : 1)]
+                if (next) moveSection(id, next)
+              }}>⠿</button>}
+          </div>
+          <PanelList rows={rows[id]} empty={id === 'files' ? 'No files touched yet.' : 'No tools have run yet.'} />
+        </section>)}
       </div>
     </div>
   )

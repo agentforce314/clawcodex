@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 
 import type { ProjectNode, SessionRow } from '../gateway/protocol.ts'
 import { resumeSession } from '../state/actions.ts'
-import { toggleSidebar } from '../state/layout.ts'
+import { $drawer, toggleSidebar } from '../state/layout.ts'
 import { BrandMark } from '../ui/BrandMark.tsx'
 import {
   $connection,
@@ -29,6 +29,8 @@ import {
   XIcon,
 } from '../ui/icons.tsx'
 import { sessionWatermark, SESSION_PAGE } from './watermark.ts'
+import { openConversation, SESSION_DRAG_TYPE } from '../sidebar-right/store.ts'
+import { readSessionDocument, sessionMarkdown } from './session-document.ts'
 import { CopyButton } from '../ui/primitives/CopyButton.tsx'
 import { filterProjects, isBlankSession, visibleSessions } from './filter.ts'
 import { openNewSessionDialog } from './NewSessionDialog.tsx'
@@ -109,7 +111,7 @@ function SessionActions({ row }: { row: SessionRow }) {
       if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false)
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() }
+      if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus() }
     }
     const close = () => setOpen(false)
     document.addEventListener('pointerdown', outside)
@@ -127,6 +129,8 @@ function SessionActions({ row }: { row: SessionRow }) {
     <button className={css.sessionActions} ref={trigger} type="button" aria-label={`Session actions: ${sessionLabel(row)}`}
       aria-haspopup="dialog" aria-expanded={open} title="Session actions" onClick={() => setOpen(value => !value)}>⋯</button>
     {open && createPortal(<div className={css.sessionMenu} ref={menu} role="dialog" aria-label="Session details" style={position}>
+      <button type="button" onClick={() => { setOpen(false); openConversation(row.id, sessionLabel(row)) }}>Open in sidebar</button>
+      <CopyButton label="Copy as Markdown" text={async () => sessionMarkdown(await readSessionDocument(row.id, sessionLabel(row)))} />
       <span>Session ID</span><code>{row.id}</code><CopyButton text={row.id} label="Copy session ID" />
     </div>, document.body)}
   </>
@@ -164,7 +168,13 @@ function SessionList({ activeId, hiddenId, keep, liveId, project, searching }: S
                   .filter(Boolean)
                   .join(' ')}
                 key={row.id}
+                draggable
+                onDragStart={event => {
+                  event.dataTransfer.setData(SESSION_DRAG_TYPE, row.id)
+                  event.dataTransfer.effectAllowed = 'copy'
+                }}
                 onClick={() => {
+                  $drawer.set(null)
                   void resumeSession(row.id, lane.path ?? row.cwd ?? undefined)
                 }}
                 title={sessionLabel(row)}
@@ -321,7 +331,10 @@ export function Sidebar({ collapsed }: SidebarProps) {
               setQuery(event.target.value)
             }}
             onKeyDown={event => {
-              if (event.key === 'Escape') setQuery('')
+              if (event.key === 'Escape' && query) {
+                event.preventDefault()
+                setQuery('')
+              }
             }}
             placeholder="Filter sessions"
             value={query}
@@ -407,6 +420,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
           aria-label="Settings"
           className={css.iconButton}
           onClick={() => {
+            $drawer.set(null)
             $settingsTab.set('general')
           }}
           title="Settings"

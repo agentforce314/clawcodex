@@ -2,6 +2,8 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 
 import { createSession } from '../state/actions.ts'
+import { $drawer } from '../state/layout.ts'
+import { rankRows } from '../conversation/command-menu.ts'
 import { $newSessionDialog, $projects, $workspace } from '../state/store.ts'
 import { Button } from '../ui/primitives/Button.tsx'
 import { Menu, type MenuEntry, type MenuItem } from '../ui/primitives/Menu.tsx'
@@ -58,22 +60,24 @@ export function knownWorkspaces(current: string, projects: readonly WorkspaceSou
  * common case stays one compact line per row, and a `clawcodex` next to
  * another `clawcodex` still tells them apart.
  */
-export function workspaceRows(workspaces: readonly string[]): MenuEntry[] {
-  const counts = new Map<string, number>()
-
-  for (const path of workspaces) {
+export function workspaceRows(workspaces: readonly string[], query = ''): MenuEntry[] {
+  const segments = workspaces.map(path => path.split(/[/\\]/).filter(Boolean))
+  return rankRows(workspaces.map(path => ({ name: path, label: baseName(path) })), query.trim()).map(row => {
+    const path = row.name
     const name = baseName(path)
-    counts.set(name, (counts.get(name) ?? 0) + 1)
-  }
-
-  return workspaces.map(path => {
-    const name = baseName(path)
+    const parts = segments[workspaces.indexOf(path)]!
+    let suffix = name
+    for (let count = 1; count <= parts.length; count++) {
+      suffix = parts.slice(-count).join('/')
+      if (!segments.some(other => other !== parts && other.slice(-count).join('/') === suffix)) break
+      if (count === parts.length) suffix = path
+    }
 
     return {
       icon: <FolderIcon size={14} />,
       id: path,
       label: name,
-      ...((counts.get(name) ?? 0) > 1 && { hint: path }),
+      ...(suffix !== name && { hint: suffix }),
     }
   })
 }
@@ -86,6 +90,7 @@ export function workspaceRows(workspaces: readonly string[]): MenuEntry[] {
 const ADD_WORKSPACE: MenuItem[] = [{ icon: <PlusIcon size={14} />, id: NEW_WORKSPACE, label: 'Add workspace…' }]
 
 export function openNewSessionDialog(): void {
+  $drawer.set(null)
   $newSessionDialog.set(true)
 }
 
@@ -119,7 +124,8 @@ function NewSessionForm() {
   const workspace = useStore($workspace)
   const projects = useStore($projects)
   const workspaces = useMemo(() => knownWorkspaces(workspace, projects), [projects, workspace])
-  const rows = useMemo(() => workspaceRows(workspaces), [workspaces])
+  const [query, setQuery] = useState('')
+  const rows = useMemo(() => workspaceRows(workspaces, query), [workspaces, query])
   const [choice, setChoice] = useState(() => workspaces[0] ?? NEW_WORKSPACE)
   const [menuOpen, setMenuOpen] = useState(false)
   const [path, setPath] = useState('')
@@ -160,6 +166,7 @@ function NewSessionForm() {
 
   const closeMenu = () => {
     setMenuOpen(false)
+    setQuery('')
     trigger.current?.focus()
   }
 
@@ -252,7 +259,8 @@ function NewSessionForm() {
               </button>
             }
             block
-            emptyText="No workspaces yet."
+            emptyText={query ? 'No matching workspaces.' : 'No workspaces yet.'}
+            search={{ label: 'Search workspaces', query, onChange: setQuery }}
             footer={ADD_WORKSPACE}
             items={rows}
             onClose={closeMenu}

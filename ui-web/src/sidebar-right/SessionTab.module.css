@@ -129,3 +129,17 @@
   font-size: 12px;
   line-height: 18px;
 }
+
+.folder, .more, .grip {
+  background: none;
+  border: 0;
+  color: var(--cc-alias-label-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.folder { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 0 8px; text-align: left; }
+.folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--cc-alias-label-tertiary); font-size: 12px; }
+.sectionTitle { display: flex; align-items: center; justify-content: space-between; }
+.grip { cursor: grab; opacity: 0; }
+.section:hover .grip, .grip:focus-visible { opacity: 1; }
+.more { margin-top: 4px; font-size: 12px; }

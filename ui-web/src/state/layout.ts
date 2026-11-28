@@ -74,7 +74,10 @@ export const $trajectoryDetailsWidth = atom<number>(initial.trajectoryDetails)
  * know. Subscribing to the width itself would re-render a subscriber on every
  * pixel of a drag; this only changes when the column opens or closes.
  */
-export const $detailsOpen = computed($detailsWidth, width => width > 0)
+export const $drawerMode = atom(false)
+export const $drawer = atom<'navigation' | 'details' | null>(null)
+export const $detailsOpen = computed([$detailsWidth, $drawerMode, $drawer],
+  (width, mobile, drawer) => mobile ? drawer === 'details' : width > 0)
 /** True while a column handle is held: the frame's drag state, for the rest of the app to read. */
 export const $columnDrag = atom<boolean>(false)
 /** Manual re-expand override while the viewport is under the breakpoint. */
@@ -135,6 +138,10 @@ export function setDetailsWidth(px: number, viewport = frameWidth()): void {
 }
 
 export function toggleSidebar(): void {
+  if ($drawerMode.get()) {
+    $drawer.set($drawer.get() === 'navigation' ? null : 'navigation')
+    return
+  }
   // Under the breakpoint the sidebar is collapsed by derivation, so the toggle
   // flips the manual override instead of the stored preference — otherwise
   // widening the window would surprise the user with a closed sidebar.
@@ -150,12 +157,27 @@ export function toggleSidebar(): void {
 
 /** Open the right column at its first-open share of the frame; an open one keeps its width. */
 export function openDetails(viewport = frameWidth()): void {
+  if ($drawerMode.get()) {
+    $drawer.set('details')
+    return
+  }
   if ($detailsWidth.get() === 0) setDetailsWidth(detailsDefault(viewport), viewport)
 }
 
 export function closeDetails(): void {
+  if ($drawerMode.get()) {
+    $drawer.set(null)
+    return
+  }
   $detailsWidth.set(0)
   persist()
+}
+
+export function setDrawerMode(mobile: boolean): void {
+  if ($drawerMode.get() === mobile) return
+  $drawer.set(null)
+  $narrowExpanded.set(false)
+  $drawerMode.set(mobile)
 }
 
 export function setNarrow(narrow: boolean): void {
