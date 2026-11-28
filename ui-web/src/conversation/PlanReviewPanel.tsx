@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '../ui/primitives/Button.tsx'
 import { Markdown } from '../ui/markdown/Markdown.tsx'
@@ -27,6 +27,7 @@ export function updatesFor(approval: PlanApproval): { destination: string; mode:
 export interface PlanReviewPanelProps {
   /** null while the plan is still being fetched. */
   plan: string | null
+  onPreview?: () => void
   onApprove: (approval: PlanApproval) => void
   onReject: () => void
 }
@@ -43,14 +44,18 @@ export interface PlanReviewPanelProps {
  * they are the point of the dialog: the plan is agreed either way, the
  * question is whether the edits that follow need watching.
  */
-export function PlanReviewPanel({ onApprove, onReject, plan }: PlanReviewPanelProps) {
+export function PlanReviewPanel({ onApprove, onReject, onPreview, plan }: PlanReviewPanelProps) {
   const [busy, setBusy] = useState(false)
+  const card = useRef<HTMLElement>(null)
 
   // Escape keeps planning. It is the safe end of this decision — the agent
   // stays read-only — which is what a dismiss gesture should map to.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onReject()
+      if (event.key !== 'Escape' || busy || event.defaultPrevented || event.isComposing || card.current?.closest('[inert]')) return
+      const overlays = document.querySelectorAll('[role="menu"], [role="dialog"], dialog[open]')
+      if ([...overlays].some(element => element !== card.current && !element.closest('[inert]'))) return
+      onReject()
     }
 
     document.addEventListener('keydown', onKeyDown)
@@ -58,7 +63,7 @@ export function PlanReviewPanel({ onApprove, onReject, plan }: PlanReviewPanelPr
     return () => {
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [onReject])
+  }, [busy, onReject])
 
   const approve = (approval: PlanApproval) => {
     setBusy(true)
@@ -67,10 +72,11 @@ export function PlanReviewPanel({ onApprove, onReject, plan }: PlanReviewPanelPr
 
   return (
     <div className={css.root}>
-      <section aria-labelledby="plan-review-title" className={css.card} role="dialog">
+      <section ref={card} aria-labelledby="plan-review-title" className={css.card} role="dialog">
         <div className={css.strip}>
           <ListIcon size={14} />
           <span id="plan-review-title">Ready to implement</span>
+          {onPreview && plan?.trim() && <Button size="sm" variant="ghost" onClick={onPreview}>Open plan in sidebar</Button>}
         </div>
 
         <div className={css.body}>

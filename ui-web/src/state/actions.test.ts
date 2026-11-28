@@ -19,6 +19,7 @@ import {
   createSession,
   dequeue,
   resumeSession,
+  retryLastTurn,
   setDefaultProvider,
   setEffort,
   setGatewayClient,
@@ -220,10 +221,54 @@ describe('submitPrompt', () => {
     const submit = gateway.sent.find(frame => frame.method === 'prompt.submit')
     expect(submit?.params).toEqual({ session_id: 'S1', text: 'hello there' })
 
-    // The user bubble appears immediately and the turn locks — before any
-    // server event confirms it.
+    // The acknowledgement places the user bubble before the first assistant event.
     expect($transcript.get().nodes).toHaveLength(1)
     expect($transcript.get().running).toBe(true)
+  })
+
+  it('waits for the receipt and replays early reasoning and the completed answer in wire order', async () => {
+    const gateway = await connect()
+    await createSession()
+    gateway.hold('prompt.submit')
+    const pending = submitPrompt('a fast turn')
+    gateway.emit('message.start', {}, 'S1')
+    gateway.emit('reasoning.delta', { text: 'checking' }, 'S1')
+    gateway.emit('message.delta', { text: 'ready' }, 'S1')
+    gateway.emit('message.complete', { status: 'ok', text: 'ready' }, 'S1')
+    expect($transcript.get().nodes).toEqual([])
+    expect(await submitPrompt('duplicate')).toBeNull()
+
+    gateway.release('prompt.submit')
+    expect(await pending).toBe('S1')
+    expect($transcript.get().nodes.map(node => node.kind)).toEqual(['user', 'reasoning', 'assistant'])
+    expect($transcript.get().running).toBe(false)
+  })
+
+  it('keeps the original upload receipt and text after a negative response', async () => {
+    const gateway = await connect({ 'file.attach': { attached: true, id: 7, name: 'notes.txt' } })
+    await createSession()
+    await attachFile(new Blob(['notes']), 'notes.txt')
+    setDraftText('S1', 'Review [File #7]')
+    gateway.results['prompt.submit'] = { ok: false, error: 'Please retry' }
+    expect(await submitPrompt(getDraft('S1').text)).toBeNull()
+    expect(getDraft('S1')).toMatchObject({ text: 'Review [File #7]', attachments: [{ id: 7 }] })
+    expect($transcript.get().nodes).toHaveLength(0)
+    expect($notice.get().text).toBe('Please retry')
+  })
+
+  it('resolves the accepted scope without adding its late answer to another session', async () => {
+    const gateway = await connect()
+    await createSession()
+    gateway.hold('prompt.submit')
+    const pending = submitPrompt('old session prompt')
+    gateway.emit('message.start', {}, 'S1')
+    gateway.results['session.create'] = { session_id: 'S2' }
+    await createSession()
+    gateway.release('prompt.submit')
+    expect(await pending).toBe('S1')
+    expect($sessionId.get()).toBe('S2')
+    expect($transcript.get().nodes).toEqual([])
+    expect($transcript.get().running).toBe(false)
   })
 
   it('folds the turn into the transcript', async () => {
@@ -272,6 +317,38 @@ describe('submitPrompt', () => {
     await settle()
 
     expect(gateway.methods()).not.toContain('session.create')
+  })
+})
+
+describe('retryLastTurn', () => {
+  it('rewinds once and restores an unsent retry as editable text', async () => {
+    const gateway = await connect()
+    await submitPrompt('try this')
+    gateway.emit('message.complete', { status: 'error', text: 'failed' }, 'S1')
+    gateway.hold('session.rewind')
+    const retry = retryLastTurn()
+    await retryLastTurn()
+    expect(gateway.methods().filter(method => method === 'session.rewind')).toHaveLength(1)
+    gateway.failing.add('prompt.submit')
+    gateway.release('session.rewind')
+    await retry
+    expect(getDraft('S1').text).toBe('try this')
+    expect($transcript.get().nodes).toHaveLength(0)
+    expect($notice.get().text).toContain('refused')
+  })
+
+  it('keeps a late rewind from resubmitting a previous prompt in another conversation', async () => {
+    const gateway = await connect()
+    await submitPrompt('only for the first session')
+    gateway.emit('message.complete', { status: 'ok' }, 'S1')
+    gateway.hold('session.rewind')
+    const retry = retryLastTurn()
+    gateway.results['session.create'] = { session_id: 'S2' }
+    await createSession()
+    gateway.release('session.rewind')
+    await retry
+    expect(gateway.sent.filter(frame => frame.method === 'prompt.submit')).toHaveLength(1)
+    expect($transcript.get().nodes).toEqual([])
   })
 })
 

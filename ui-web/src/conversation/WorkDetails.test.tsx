@@ -50,3 +50,15 @@ it('pages by whole turns and restores older messages on demand', () => {
   expect(screen.getByText('Message 0')).toBeTruthy()
   expect(screen.getByText('Message 23')).toBeTruthy()
 })
+
+it('loads older turns only on a reader gesture toward the start of the chat', () => {
+  const history: TranscriptNode[] = Array.from({ length: 24 }, (_, n) => ({ id: 'u' + n, kind: 'user', text: 'Turn ' + n, at: n }))
+  const { container } = render(<div data-chat-scroll=""><ChatView nodes={history} running={false} /></div>)
+  const scroller = container.firstElementChild!
+  const visible = screen.getByText('Turn 4')
+  fireEvent.scroll(scroller)
+  fireEvent.wheel(visible, { deltaY: 60 })
+  expect(screen.queryByText('Turn 0')).toBeNull()
+  fireEvent.wheel(visible, { deltaY: -60 })
+  expect(screen.getByText('Turn 0')).toBeTruthy()
+})

@@ -7,6 +7,7 @@ export const PREVIEW_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="2000"
 /** Deterministic OpenAI-compatible inference, with real Read tool execution by the agent. */
 export async function startMockServer() {
   let toolIssued = false
+  let failureIssued = false
   let releaseSteering!: () => void
   const steeringGate = new Promise<void>(resolve => { releaseSteering = resolve })
   let heldSteering = false
@@ -27,6 +28,12 @@ export async function startMockServer() {
     const body = JSON.parse(raw || '{}') as { stream?: boolean; tools?: { function: { name: string } }[]; messages?: { role: string; content: unknown }[] }
     received.push(JSON.stringify(body.messages ?? []))
     const input = JSON.stringify(body.messages ?? [])
+    if (body.stream && input.includes('E2E_RETRY_TRIGGER') && !failureIssued) {
+      failureIssued = true
+      response.writeHead(400, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: { message: 'Model refused the first request', type: 'invalid_request_error' } }))
+      return
+    }
     const steering = input.includes('E2E_STEER_TRIGGER') || input.includes('E2E_STEER_TOOL_TRIGGER')
     // The test holds inference until the button's RPC is acknowledged. No
     // timers: the follow-up must arrive while the original turn is active.

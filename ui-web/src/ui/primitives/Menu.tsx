@@ -96,6 +96,7 @@ export interface MenuProps {
    * must stay reachable however long the list is ("Add workspace…"). They
    * are never the selection, and their check is never drawn.
    */
+  accessory?: ReactNode
   footer?: readonly MenuItem[]
   items: readonly MenuEntry[]
   onClose: () => void
@@ -121,6 +122,7 @@ export interface MenuProps {
  */
 export function Menu({
   align = 'start',
+  accessory,
   anchor,
   block = false,
   emptyText,
@@ -290,6 +292,7 @@ export function Menu({
               })
             )}
           </div>
+          {accessory}
           {footer !== undefined && footer.length > 0 && (
             // Outside the viewport on purpose: the list scrolls, the footer
             // does not, so its rows stay in reach at any list length.

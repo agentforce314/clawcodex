@@ -87,6 +87,7 @@ export interface ToolNode {
 }
 
 export interface NoticeNode {
+  retryable?: boolean
   body?: string
   id: string
   kind: 'notice'
@@ -539,6 +540,7 @@ export function applyEvent(state: TranscriptState, event: GatewayEvent): Transcr
             body: payload.error ?? 'The turn ended with an error.',
             id: nextId('notice'),
             kind: 'notice',
+            retryable: true,
             title: 'Turn failed',
             tone: 'error',
           },

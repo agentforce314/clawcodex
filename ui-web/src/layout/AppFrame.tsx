@@ -194,7 +194,8 @@ export function AppFrame({ conversation, details, sidebar }: AppFrameProps) {
     panel?.querySelector<HTMLElement>('button')?.focus()
     function escape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
-      if (document.querySelector('[role="menu"], [role="dialog"]:not([data-drawer-panel])')) return
+      const overlays = document.querySelectorAll('[role="menu"], [role="dialog"]:not([data-drawer-panel]), dialog[open]')
+      if ([...overlays].some(element => !element.closest('[inert]'))) return
       if (drawer === 'details') closeSidebar()
       else $drawer.set(null)
     }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@nanostores/react'
 
 import { $reading } from '../state/preferences.ts'
@@ -8,6 +8,7 @@ import { describeTool } from './tool-view.ts'
 import { subagentCatalog, type SubagentEntry } from '../state/subagents.ts'
 import type { SubagentLive, TranscriptNode } from '../state/transcript.ts'
 import { AssistantMessage, NoticeMessage, UserMessage } from './MessageItem.tsx'
+import { QuoteSelection } from './QuoteSelection.tsx'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import { ToolRow } from './ToolRow.tsx'
 import css from './ChatView.module.css'
@@ -107,23 +108,50 @@ export function ChatView({
     scrollAnchor.current = null
   }, [shown])
 
+  const showEarlier = useCallback(() => {
+    if (!hidden || scrollAnchor.current) return
+    const element = root.current?.querySelector('[data-chat-turn]')
+    if (element) scrollAnchor.current = { element, top: element.getBoundingClientRect().top }
+    setShown(value => value + 20)
+  }, [hidden])
+
+  useEffect(() => {
+    const scroller = root.current?.closest<HTMLElement>('[data-chat-scroll]')
+    if (!hidden || !scroller) return
+    // A mount, resize or programmatic jump alone is not a request for older turns.
+    const nearTop = () => scroller.scrollTop < 72
+    const wheel = (event: WheelEvent) => {
+      if (event.deltaY < 0 && nearTop() && root.current?.contains(event.target as Node)) showEarlier()
+    }
+    let startY = 0
+    const start = (event: TouchEvent) => { startY = event.touches[0]?.clientY ?? 0 }
+    const end = (event: TouchEvent) => {
+      if ((event.changedTouches[0]?.clientY ?? 0) > startY + 24 && nearTop() && root.current?.contains(event.target as Node)) showEarlier()
+    }
+    scroller.addEventListener('wheel', wheel, { passive: true })
+    scroller.addEventListener('touchstart', start, { passive: true })
+    scroller.addEventListener('touchend', end, { passive: true })
+    return () => {
+      scroller.removeEventListener('wheel', wheel)
+      scroller.removeEventListener('touchstart', start)
+      scroller.removeEventListener('touchend', end)
+    }
+  }, [hidden, showEarlier])
+
   const renderNode = (node: TranscriptNode) => <div className={css.item} key={node.id}>
     {node.kind === 'user' && <UserMessage node={node} onEdit={onEditPrompt} />}
     {node.kind === 'assistant' && <AssistantMessage node={node}
       onRetry={!running && node === nodes[nodes.length - 1] ? onRetry : undefined} />}
     {node.kind === 'reasoning' && <ReasoningRow node={node} />}
     {node.kind === 'tool' && <ToolRow agent={agentEntries.get(node.toolId)} node={node} workspace={workspace} />}
-    {node.kind === 'notice' && <NoticeMessage node={node} />}
+    {node.kind === 'notice' && <NoticeMessage node={node} onRetry={!running && node === nodes.at(-1) ? onRetry : undefined} />}
   </div>
 
   return (
     <div className={css.root} ref={root}>
       <div className={css.column}>
-        {hidden > 0 && <button className={css.history} type="button" onClick={() => {
-          const element = root.current?.querySelector('[data-chat-turn]')
-          if (element) scrollAnchor.current = { element, top: element.getBoundingClientRect().top }
-          setShown(value => value + 20)
-        }}>Show earlier messages ({hidden} turns)</button>}
+        {onEditPrompt && <QuoteSelection root={root} />}
+        {hidden > 0 && <button className={css.history} type="button" onClick={showEarlier}>Show earlier messages ({hidden} turns)</button>}
         {turns.slice(hidden).map((turn, index) => {
           const latest = hidden + index === turns.length - 1
           const current = latest && (running || preferences.collapseTiming === 'next-input')

@@ -99,3 +99,11 @@
   cursor: default;
   user-select: none;
 }
+
+.effortScale {
+  display: grid; gap: 7px; padding: 8px 12px; border-top: 1px solid var(--cc-alias-border-l2);
+  font-size: 12px; color: var(--cc-alias-label-tertiary);
+}
+.effortScale span { display: flex; align-items: baseline; justify-content: space-between; }
+.effortScale strong { color: var(--cc-alias-label-primary); }
+.effortScale input { width: 100%; margin: 0; accent-color: var(--cc-alias-state-business-primary); }

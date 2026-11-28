@@ -93,3 +93,9 @@
     animation: none;
   }
 }
+
+.quoteSelection {
+  position: fixed; z-index: 35; border: 1px solid var(--cc-alias-border-l2);
+  border-radius: 8px; padding: 5px 9px; background: var(--cc-specific-menu);
+  box-shadow: var(--cc-shadow-lv2); color: var(--cc-alias-label-primary); cursor: pointer;
+}

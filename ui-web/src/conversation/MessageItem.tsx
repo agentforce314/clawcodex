@@ -71,7 +71,7 @@ function UserMessageImpl({ node, onEdit }: { node: UserNode; onEdit?: (text: str
           ))}
         </div>
       )}
-      {caption.trim() !== '' && <div className={css.bubble}>{content}</div>}
+      {caption.trim() !== '' && <div data-quotable="" className={css.bubble}>{content}</div>}
       <div className={css.actions}>
         <CopyButton className={css.action} text={node.text} />
         {onEdit !== undefined && (
@@ -99,7 +99,7 @@ function AssistantMessageImpl({
 }) {
   return (
     <div className={css.assistantRow}>
-      <Markdown className={css.assistant} streaming={!node.sealed} text={node.text} />
+      <div data-quotable=""><Markdown className={css.assistant} streaming={!node.sealed} text={node.text} /></div>
       {node.sealed && (
         <div className={css.actions}>
           <CopyButton className={css.action} text={node.text} />
@@ -117,7 +117,7 @@ function AssistantMessageImpl({
   )
 }
 
-function NoticeMessageImpl({ node }: { node: NoticeNode }) {
+function NoticeMessageImpl({ node, onRetry }: { node: NoticeNode; onRetry?: () => void }) {
   const toneClass =
     node.tone === 'error' ? css.noticeError : node.tone === 'warn' ? css.noticeWarn : css.noticeInfo
 
@@ -129,6 +129,7 @@ function NoticeMessageImpl({ node }: { node: NoticeNode }) {
       <span className={css.noticeBody}>
         <span className={css.noticeTitle}>{node.title}</span>
         {node.body}
+        {node.retryable && onRetry && <button type="button" className={css.action} onClick={onRetry}>Retry turn</button>}
       </span>
     </div>
   )

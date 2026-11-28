@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 
+import { EffortScale, type EffortSelectProps } from './EffortSelect.tsx'
 import type { ModelOptionsResult } from '../gateway/protocol.ts'
 import { Menu, type MenuEntry } from '../ui/primitives/Menu.tsx'
 import { ChevronDownIcon } from '../ui/icons.tsx'
@@ -86,6 +87,7 @@ export function selectedModelId(
 export interface ModelSelectProps {
   disabled?: boolean
   models: ModelOptionsResult
+  effort?: EffortSelectProps
   onChange: (model: string, provider?: string) => void | Promise<unknown>
   /** The session's live model/provider, which outrank the catalog's defaults. */
   sessionModel?: string
@@ -102,6 +104,7 @@ export interface ModelSelectProps {
  */
 export function ModelSelect({
   disabled = false,
+  effort,
   models,
   onChange,
   sessionModel,
@@ -145,6 +148,7 @@ export function ModelSelect({
   return (
     <Menu
       align="end"
+      accessory={effort && selectedId && <EffortScale {...effort} disabled={pending || disabled} />}
       anchor={
         <button
           aria-expanded={open}

@@ -27,6 +27,7 @@ import {
   toggleLevel,
   type FilesTreeState,
 } from './files-store.ts'
+import { PathActions } from './PathActions.tsx'
 import { openFile } from './store.ts'
 import css from './FilesTree.module.css'
 
@@ -77,6 +78,7 @@ function Level({ path, tree }: { path: string; tree: FilesTreeState }) {
 
           return (
             <li className={css.item} data-files-entry="directory" key={entry.name}>
+              <PathActions path={child} directory>
               <button
                 aria-expanded={expanded}
                 className={css.row}
@@ -87,7 +89,7 @@ function Level({ path, tree }: { path: string; tree: FilesTreeState }) {
               >
                 {expanded ? <FolderOpenIcon size={14} /> : <FolderIcon size={14} />}
                 <span className={css.name}>{entry.name}</span>
-              </button>
+              </button></PathActions>
               {expanded && (
                 <ul className={css.level}>
                   <Level path={child} tree={tree} />
@@ -100,6 +102,7 @@ function Level({ path, tree }: { path: string; tree: FilesTreeState }) {
         if (entry.type === 'file') {
           return (
             <li className={css.item} data-files-entry="file" key={entry.name}>
+              <PathActions path={child}>
               <button
                 className={css.row}
                 onClick={() => {
@@ -109,7 +112,7 @@ function Level({ path, tree }: { path: string; tree: FilesTreeState }) {
               >
                 <FileTypeIcon path={child} size={14} />
                 <span className={css.name}>{entry.name}</span>
-              </button>
+              </button></PathActions>
             </li>
           )
         }

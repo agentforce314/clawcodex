@@ -51,7 +51,12 @@ export function addDraftAttachment(id: string, attachment: Attachment, runtimeId
   const draft = getDraft(id)
   save(id, { ...draft, runtimeId, attachments: [...draft.attachments.filter(a => a.id !== attachment.id || a.kind !== attachment.kind), attachment] })
 }
-export function clearDraftAttachments(id: string): void { save(id, { ...getDraft(id), attachments: [] }) }
+export function clearDraftAttachments(id: string, consumed?: readonly Attachment[]): void {
+  const draft = getDraft(id)
+  if (!draft.attachments.length) return
+  const attachments = consumed ? draft.attachments.filter(item => !consumed.includes(item)) : []
+  save(id, { ...draft, attachments })
+}
 
 /** A replacement runtime can restore text, but its upload identifiers belong to the old agent. */
 export function adoptDraft(from: string, to: string, runtimeId = to): boolean {

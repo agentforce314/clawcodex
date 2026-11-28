@@ -12,3 +12,6 @@
 .link { position: relative; }
 .hoverPreview { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; width: min(240px, 65vw); padding: 6px; background: var(--cc-specific-menu); border-radius: 10px; box-shadow: var(--cc-shadow-lv3); pointer-events: none; }
 .hoverPreview img { max-width: 100%; max-height: 180px; object-fit: contain; }
+
+.viewport[data-pan] img { cursor: grab; touch-action: none; }
+.viewport[data-panning] img { cursor: grabbing; }
