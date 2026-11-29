@@ -126,9 +126,13 @@ def _tavily_api_key() -> str | None:
 
 
 def is_web_search_configured() -> bool:
-    """Whether a web-search backend is configured: a Tavily API key, or a
-    DeepSeek API key the official Search API accepts."""
-    return _tavily_api_key() is not None or _deepseek_search_api_key() is not None
+    """Whether a web-search backend is configured: a Tavily API key, a
+    DeepSeek API key the official Search API accepts, or a Keenable API key."""
+    return (
+        _tavily_api_key() is not None
+        or _deepseek_search_api_key() is not None
+        or _keenable_api_key() is not None
+    )
 
 
 def _tavily_search(query: str, num: int = 15) -> list[dict[str, str]]:
@@ -463,6 +467,76 @@ def _format_output(
 
 
 # ---------------------------------------------------------------------------
+# Keenable Search API — https://api.keenable.ai/v1/search
+# ---------------------------------------------------------------------------
+# Used only when KEENABLE_API_KEY is set and neither Tavily nor DeepSeek is.
+# Keyed requests are logged under Keenable's default data policy; only an
+# Enterprise zero-data-retention agreement differs
+# (https://docs.keenable.ai/data-privacy).
+
+_KEENABLE_URL = "https://api.keenable.ai/v1/search"
+
+
+def _keenable_api_key() -> str | None:
+    from src.secret_store import get_secret
+
+    key = (get_secret("KEENABLE_API_KEY") or "").strip()
+    return key or None
+
+
+def _keenable_search(query: str, num: int = 15) -> list[dict[str, str]]:
+    """Search the web via Keenable.
+
+    Raises ``ToolInputError`` when ``KEENABLE_API_KEY`` is unset or when the
+    API call fails.
+    """
+    key = _keenable_api_key()
+    if not key:
+        raise ToolInputError(
+            "Web search is not configured. Set KEENABLE_API_KEY, or configure "
+            "TAVILY_API_KEY or a DeepSeek API key."
+        )
+
+    body = json.dumps(
+        {"query": query, "max_results": max(1, min(num, 20))}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        _KEENABLE_URL,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-API-Key": key,
+            "X-Keenable-Title": "Claw Codex",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            raw = resp.read(2_000_000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = exc.read(2000).decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        raise ToolInputError(f"Keenable search error {exc.code}: {detail[:300]}") from exc
+    except urllib.error.URLError as exc:
+        raise ToolInputError(f"Keenable search failed: {exc.reason}") from exc
+
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ToolInputError("Keenable returned a non-JSON response.") from exc
+
+    hits: list[dict[str, str]] = []
+    for raw_hit in data.get("results") or []:
+        hit = _normalize_hit(raw_hit)
+        if hit:
+            hits.append(hit)
+    return hits
+
+
+# ---------------------------------------------------------------------------
 # Main call function
 # ---------------------------------------------------------------------------
 
@@ -477,11 +551,18 @@ def _web_search_call(tool_input: dict[str, Any], context: ToolContext) -> ToolRe
     start_time = time.monotonic()
 
     # Tavily when TAVILY_API_KEY is set; otherwise DeepSeek's Search API when a
-    # DeepSeek key is configured. With neither, _tavily_search raises the
-    # "not configured" error, which names both.
-    if _tavily_api_key() is None and _deepseek_search_api_key() is not None:
+    # DeepSeek key is configured; otherwise Keenable when KEENABLE_API_KEY is
+    # set. With none of those, _tavily_search raises the "not configured"
+    # error, which names Tavily and DeepSeek.
+    if _tavily_api_key() is not None:
+        source = "tavily-search"
+        results = _tavily_search(query, num=15)
+    elif _deepseek_search_api_key() is not None:
         source = "deepseek-search"
         results = _deepseek_search(query, num=15)
+    elif _keenable_api_key() is not None:
+        source = "keenable-search"
+        results = _keenable_search(query, num=15)
     else:
         source = "tavily-search"
         results = _tavily_search(query, num=15)
