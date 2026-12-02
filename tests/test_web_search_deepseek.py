@@ -57,9 +57,10 @@ _RESULT = {
 
 @pytest.fixture(autouse=True)
 def _no_ambient_keys(monkeypatch):
-    """Neither backend is configured unless a test configures it."""
+    """No search backend is configured unless a test configures it."""
     monkeypatch.delenv("TAVILY_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("KEENABLE_API_KEY", raising=False)
     monkeypatch.setattr("src.secret_store._config_env", lambda: {})
 
 

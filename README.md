@@ -182,7 +182,7 @@ The configuration file is saved at `~/.clawcodex/config.json`. Minimal example:
 }
 ```
 
-> **Note:** the WebSearch tool uses Tavily when `TAVILY_API_KEY` is set — get a key at [tavily.com](https://tavily.com). Without one, a DeepSeek API key is enough: WebSearch then goes through [DeepSeek's Search API](https://api-docs.deepseek.com/guides/search), billed to that account at $0.75 per 1,000 searches. A `deepseek` provider whose `base_url` points at another host (a gateway) is not used for search.
+> **Note:** the WebSearch tool uses Tavily when `TAVILY_API_KEY` is set — get a key at [tavily.com](https://tavily.com). Without one, a DeepSeek API key is enough: WebSearch then goes through [DeepSeek's Search API](https://api-docs.deepseek.com/guides/search), billed to that account at $0.75 per 1,000 searches. A `deepseek` provider whose `base_url` points at another host (a gateway) is not used for search. If neither is set, `KEENABLE_API_KEY` uses [Keenable](https://docs.keenable.ai) as a third option. Keyed requests are logged under Keenable's default data policy; only an Enterprise zero-data-retention agreement differs ([data privacy](https://docs.keenable.ai/data-privacy)).
 
 The `session`, `settings`, and `env` blocks are optional — sensible defaults apply when they're omitted. See [Configure](#configure) for the full structure.
 

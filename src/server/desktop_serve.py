@@ -264,7 +264,7 @@ def build_app(state: DesktopServeState) -> Starlette:
             # Determine category
             category = "provider" if provider_info else "other"
             # Some known non-provider categories
-            if key.startswith("TAVILY_") or key.startswith("BRAVE_") or key.startswith("SERP_"):
+            if key.startswith("TAVILY_") or key.startswith("BRAVE_") or key.startswith("SERP_") or key.startswith("KEENABLE_"):
                 category = "tools"
             elif key.startswith("GITHUB_") or key.startswith("GITLAB_") or key.startswith("BITBUCKET_"):
                 category = "vcs"
