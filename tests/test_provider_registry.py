@@ -48,10 +48,9 @@ EXPECTED_NEW_PROVIDERS = {
     "stepfun",
     "deepinfra",
     "runcrate",
+    "martllm",
     "cloudgpu",
     "cheapaimodel",
-    "llmbuzz",
-    "martllm",
     "meta",
     # OpenCode's openai-compatible profiles that this registry was missing
     "groq",
