@@ -420,6 +420,28 @@ _SPECS: tuple[ProviderSpec, ...] = (
         env_vars=("CLOUDGPU_API_KEY",),
         aliases=("cloud-gpu", "cloud_gpu"),
     ),
+    # MartLLM (https://martllm.com) is an OpenAI-compatible gateway: Bearer
+    # auth against ``/v1/chat/completions`` with ``vendor/model`` ids (public
+    # list: ``GET https://api.martllm.com/v1/models``). Keys come from
+    # ``MARTLLM_API_KEY`` (created at https://martllm.com/signup). Docs:
+    # https://martllm.com/docs/quickstart. Per-model prices:
+    # https://martllm.com/models. ``uber-llm`` / ``uber_llm`` keep the old
+    # UberLLM name working, in the hyphen/underscore alias pattern of the other rows.
+    ProviderSpec(
+        id="martllm",
+        label="MartLLM",
+        default_base_url="https://api.martllm.com/v1",
+        default_model="deepseek/deepseek-v4.1-flash",
+        available_models=(
+            "deepseek/deepseek-v4.1-flash",
+            "deepseek/deepseek-v4-pro",
+            "qwen/qwen3-coder",
+            "openai/gpt-5.4-mini",
+            "anthropic/claude-sonnet-4.6",
+        ),
+        env_vars=("MARTLLM_API_KEY",),
+        aliases=("mart-llm", "mart_llm", "uber-llm", "uber_llm"),
+    ),
     # cheapaimodel (https://cheapaimodel.ai) is an OpenAI-compatible model API
     # gateway: Bearer auth against ``/v1/chat/completions``. Keys come from
     # ``CHEAPAIMODEL_API_KEY`` (created in the console after signing in at
