@@ -410,6 +410,11 @@ PRICING: dict[str, dict[str, float]] = {
     "deepseek-v4-flash": _TIER_DEEPSEEK_FLASH_OFF_PEAK,
     "deepseek-v4-flash-vision-exp": _TIER_DEEPSEEK_FLASH_OFF_PEAK,
     "deepseek-v4-pro": _TIER_DEEPSEEK_PRO_OFF_PEAK,
+    "MiniMax-M4": {
+        "input": 0.80 / 1_000_000,
+        "output": 3.10 / 1_000_000,
+        "cache_read": 0.05 / 1_000_000,
+    },
     "MiniMax-M3.1-Flash": _TIER_MINIMAX_M31_FLASH,
     "MiniMax-M3": _TIER_MINIMAX_M3_STANDARD,
     "MiniMax-M2.7": _TIER_MINIMAX_M27,
