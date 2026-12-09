@@ -159,7 +159,7 @@ PROVIDER_INFO: dict[str, ProviderInfo] = {
         "label": "Minimax AI",
         "default_base_url": "https://api.minimax.io/anthropic",
         "default_model": "MiniMax-M3.1-Flash",
-        "available_models": ["MiniMax-M3.1-Flash", "MiniMax-M3"],
+        "available_models": ["MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"],
     },
     "deepseek": {
         "label": "DeepSeek",
