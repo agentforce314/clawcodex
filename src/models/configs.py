@@ -486,6 +486,13 @@ MODEL_CONFIGS: dict[str, ModelConfig] = {
         supports_vision=True,
     ),
     # MiniMax pricing is maintained in services/pricing.py.
+    "MiniMax-M4": ModelConfig(
+        model_id="MiniMax-M4",
+        display_name="MiniMax M4",
+        context_window=1_000_000,
+        max_output_tokens=262_144,
+        claims_prefix=False,
+    ),
     "MiniMax-M3.1-Flash": ModelConfig(
         model_id="MiniMax-M3.1-Flash",
         display_name="MiniMax M3.1 Flash",

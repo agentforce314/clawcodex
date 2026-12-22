@@ -22,12 +22,12 @@ from .base import BaseProvider, ChatResponse, MessageInput, TextChunkCallback
 def _model_request_kwargs(model: str, kwargs: dict[str, Any]) -> dict[str, Any]:
     """Apply current MiniMax thinking rules without changing custom models."""
     prepared = dict(kwargs)
-    if model not in ("MiniMax-M3.1-Flash", "MiniMax-M3"):
+    if model not in ("MiniMax-M3.1-Flash", "MiniMax-M4", "MiniMax-M3"):
         return prepared
     extra_body = dict(prepared.get("extra_body") or {})
     if "extra_body" in prepared:
         prepared["extra_body"] = extra_body
-    if model == "MiniMax-M3.1-Flash":
+    if model != "MiniMax-M3":
         # Merge before applying defaults: an unrelated extra_body must not
         # overwrite a valid top-level effort. Explicit extra_body values win.
         output_config = dict(prepared.get("output_config") or {})

@@ -16,13 +16,15 @@ from src.services.pricing import compute_cost, get_pricing
 FLASH = "MiniMax-M3.1-Flash"
 CASES = [
     (
-        FLASH,
+        model,
         {"output_config": {"effort": effort}},
         "max" if effort == "none" else effort,
     )
+    for model in (FLASH, "MiniMax-M4")
     for effort in ("low", "medium", "high", "xhigh", "max", "none")
 ] + [
     (FLASH, {}, "max"),
+    ("MiniMax-M4", {"thinking": {"type": "disabled"}}, "max"),
     (
         FLASH,
         {
@@ -160,7 +162,7 @@ def test_sdk_request_capture(region, method, model, options, effort):
     assert len(captured) == 1
     body = captured[0]
     assert body["model"] == model
-    if model == FLASH:
+    if model in (FLASH, "MiniMax-M4"):
         assert body["thinking"] == {"type": "adaptive"}
         assert body["output_config"]["effort"] == effort
         assert "service_tier" not in body
@@ -179,6 +181,17 @@ def test_sdk_request_capture(region, method, model, options, effort):
         expected = options.get("extra_body", options)
         for key, value in expected.items():
             assert body[key] == value
+
+
+def test_m4_limits_and_rates():
+    config = get_model_config("MiniMax-M4")
+    assert config.context_window == 1_000_000
+    assert config.max_output_tokens == 262_144
+    assert get_pricing("MiniMax-M4") == {
+        "input": 0.80 / 1e6,
+        "output": 3.10 / 1e6,
+        "cache_read": 0.05 / 1e6,
+    }
 
 
 def test_flash_limits_and_cost_paths():
