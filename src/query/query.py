@@ -1719,6 +1719,12 @@ async def _call_model_sync(
         model=getattr(response, "model", None) or getattr(provider, "model", None),
         usage=response.usage,
     )
+    _truncated_ids = frozenset(
+        tu["id"] for tu in response.tool_uses or () if tu.get("input_truncated")
+    )
+    if _truncated_ids:
+        # Read by the truncation guard before the tools are dispatched.
+        assistant_msg._truncated_tool_use_ids = _truncated_ids  # type: ignore[attr-defined]
     if response.reasoning_content:
         # Preserve provider thinking metadata for follow-up turns.
         assistant_msg.reasoning_content = response.reasoning_content  # type: ignore[attr-defined]
@@ -2776,21 +2782,30 @@ async def query(
             set_terminal(holder, natural_termination, Terminal(reason="completed"))
             return
 
-        # pi's truncation guard, nano-gated (pi agent-loop.ts:381-406): a
-        # "max_tokens" response was cut mid-generation, so every tool call
-        # it carries may have silently truncated arguments — streamed JSON
-        # is salvage-parsed, so a truncated Write/Edit can look valid while
-        # its content is incomplete. Fail them all without executing; the
-        # error text tells the model to re-issue. Non-nano keeps the
-        # documented run-the-survivors behavior (see the max_tokens
-        # tagging rationale above at _call_model_sync).
+        # pi's truncation guard (pi agent-loop.ts:381-406): a "max_tokens"
+        # response was cut mid-generation, and streamed JSON is
+        # salvage-parsed, so a truncated Write/Edit can look valid while its
+        # content is incomplete. Fail such calls without executing; the error
+        # text tells the model to re-issue. Nano fails every call of the cut
+        # response. The default harness runs the survivors (see the
+        # max_tokens tagging rationale above at _call_model_sync) and fails
+        # only the calls whose arguments the provider had to repair.
         from src.nano.state import is_nano_mode as _is_nano_mode
 
-        _nano_fail_truncated = _is_nano_mode() and any(
-            getattr(m, "stop_reason", None) == "max_tokens"
-            for m in assistant_messages
-        )
-        _blocks_to_run = [] if _nano_fail_truncated else tool_use_blocks
+        _cut_messages = [
+            m for m in assistant_messages
+            if getattr(m, "stop_reason", None) == "max_tokens"
+        ]
+        if _cut_messages and _is_nano_mode():
+            _ids_to_fail = {b.id for b in tool_use_blocks}
+        else:
+            _ids_to_fail = {
+                tool_id
+                for m in _cut_messages
+                for tool_id in getattr(m, "_truncated_tool_use_ids", ())
+            }
+        _blocks_to_fail = [b for b in tool_use_blocks if b.id in _ids_to_fail]
+        _blocks_to_run = [b for b in tool_use_blocks if b.id not in _ids_to_fail]
 
         for block in _blocks_to_run:
             yield SystemMessage(
@@ -2843,10 +2858,10 @@ async def query(
         can_use_tool = build_can_use_tool(tool_use_context)
         tool_results: list[UserMessage] = []
         hook_stopped = False
-        if _nano_fail_truncated:
+        if _blocks_to_fail:
             # Synthesize one error result per un-executed call so tool_use/
             # tool_result pairing stays intact and the model can re-issue.
-            for block in tool_use_blocks:
+            for block in _blocks_to_fail:
                 _guard_text = (
                     f'<tool_use_error>Tool call "{block.name}" was not '
                     "executed: the response hit the output token limit, so "

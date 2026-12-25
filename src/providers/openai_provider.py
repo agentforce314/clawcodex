@@ -55,7 +55,7 @@ from .base import BaseProvider, ChatResponse, MessageInput, TextChunkCallback
 from .openai_compatible import (
     _CHUNK_QUEUE_MAXSIZE,
     OpenAICompatibleProvider,
-    _parse_tool_call_arguments,
+    _tool_use_entry,
 )
 from .openai_responses import (
     RESPONSES_ITEM_BLOCK_TYPE,
@@ -804,13 +804,11 @@ class OpenAIProvider(OpenAICompatibleProvider):
                         stripped = strip_item_for_replay(raw_item)
                         items.append(stripped)
                         if stripped.get("type") == "function_call":
-                            tool_uses.append({
-                                "id": str(stripped.get("call_id", "")),
-                                "name": str(stripped.get("name", "")),
-                                "input": _parse_tool_call_arguments(
-                                    stripped.get("arguments")
-                                ),
-                            })
+                            tool_uses.append(_tool_use_entry(
+                                str(stripped.get("call_id", "")),
+                                str(stripped.get("name", "")),
+                                stripped.get("arguments"),
+                            ))
                 elif etype == "response.completed":
                     deadline.note_progress()
                     payload = event.get("response") or {}

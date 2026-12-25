@@ -596,6 +596,24 @@ def _parse_tool_call_arguments(raw: str | None) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _tool_use_entry(tool_id: str, name: str, raw_arguments: str | None) -> dict[str, Any]:
+    """One ``ChatResponse.tool_uses`` entry.
+
+    ``input_truncated`` is set only when ``raw_arguments`` was not valid JSON,
+    so ``input`` holds repaired arguments that may be incomplete. The query
+    loop combines it with the stop reason to decide whether the call is safe
+    to run.
+    """
+    entry: dict[str, Any] = {
+        "id": tool_id,
+        "name": name,
+        "input": _parse_tool_call_arguments(raw_arguments),
+    }
+    if raw_arguments and not _is_valid_json(raw_arguments):
+        entry["input_truncated"] = True
+    return entry
+
+
 def _extract_reasoning(source: Any) -> Optional[str]:
     """Reasoning text from a message or delta, across both field names.
 
@@ -834,12 +852,9 @@ class OpenAICompatibleProvider(BaseProvider):
         if hasattr(choice.message, "tool_calls") and choice.message.tool_calls:
             tool_uses = []
             for tc in choice.message.tool_calls:
-                args = _parse_tool_call_arguments(tc.function.arguments)
-                tool_uses.append({
-                    "id": tc.id,
-                    "name": tc.function.name,
-                    "input": args,
-                })
+                tool_uses.append(
+                    _tool_use_entry(tc.id, tc.function.name, tc.function.arguments)
+                )
 
         return ChatResponse(
             content=choice.message.content or "",
@@ -1217,12 +1232,9 @@ class OpenAICompatibleProvider(BaseProvider):
             item = tool_calls_by_index[idx]
             if not item["name"]:
                 continue
-            parsed_args = _parse_tool_call_arguments(item["arguments"])
-            tool_uses.append({
-                "id": item["id"] or f"tool_call_{idx}",
-                "name": item["name"],
-                "input": parsed_args,
-            })
+            tool_uses.append(_tool_use_entry(
+                item["id"] or f"tool_call_{idx}", item["name"], item["arguments"]
+            ))
 
         reasoning_content = "".join(reasoning_parts) if reasoning_parts else None
         return ChatResponse(
