@@ -17,6 +17,7 @@ from src.providers.base import ChatMessage
 from src.providers.openai_compatible import (
     _close_truncated_json,
     _parse_tool_call_arguments,
+    _tool_use_entry,
 )
 from src.providers.openai_provider import OpenAIProvider
 
@@ -125,6 +126,7 @@ def test_stream_response_recovers_truncated_tool_args(mock_openai):
     # schema gate (tool_system/registry validate_json_schema), which rejects a
     # call missing required fields exactly as it would for {}.
     assert resp.tool_uses[0]["input"] == {"file_path": "/foo/ba"}
+    assert resp.tool_uses[0]["input_truncated"] is True
 
 
 def test_top_level_array_args_coerced_to_empty_object():
@@ -132,3 +134,9 @@ def test_top_level_array_args_coerced_to_empty_object():
     # downstream mapping access can't choke on a list.
     assert _parse_tool_call_arguments("[1,2,3]") == {}
     assert _parse_tool_call_arguments("[1,2") == {}
+
+
+def test_only_repaired_arguments_are_flagged():
+    assert _tool_use_entry("c1", "Read", '{"file_path":"/foo/ba')["input_truncated"] is True
+    for raw in ('{"file_path":"/foo/bar"}', "", None):
+        assert "input_truncated" not in _tool_use_entry("c1", "Read", raw)

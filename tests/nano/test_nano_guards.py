@@ -3,7 +3,8 @@
 The truncation guard is pi's agent-loop.ts:381-406 semantic — a
 max_tokens-cut response's tool calls are failed, never executed — proven
 end-to-end through run_headless with a scripted fake provider, in both
-directions (nano fails them; default still runs them).
+directions (nano fails them all; default fails only the calls whose arguments
+the provider had to repair, and runs the rest).
 """
 
 from __future__ import annotations
@@ -90,6 +91,54 @@ def test_default_still_runs_truncated_survivors(fake_wiring, tmp_path):
     )
     assert code == 0, err
     assert target.exists()
+    assert target.read_text() == MARKER
+
+
+def test_default_fails_only_the_call_with_repaired_arguments(
+    fake_wiring, tmp_path
+):
+    # Two calls in one cut response: the first one is complete, the second was
+    # cut inside "content" and repaired by the provider.
+    complete, cut = tmp_path / "complete.txt", tmp_path / "cut.txt"
+    response = _truncated_tool_use(
+        "Write", {"file_path": str(complete), "content": MARKER}
+    )
+    response.tool_uses.append({
+        "id": "toolu_cut_2",
+        "name": "Write",
+        "input": {"file_path": str(cut), "content": "only the first ha"},
+        "input_truncated": True,
+    })
+    fake_wiring.extend([response, _text("done")])
+    code, _out, err = _run(
+        "write both", tmp_path, skip_permissions=True,
+        permission_mode="bypassPermissions",
+        is_bypass_permissions_mode_available=True,
+    )
+    assert code == 0, err
+    assert complete.read_text() == MARKER
+    assert not cut.exists()
+    followup = "".join(
+        _message_text(m)
+        for m in _non_system_messages(fake_wiring.created[-1].calls[1])
+    )
+    assert followup.count("was not executed") == 1
+
+
+def test_default_runs_repaired_arguments_when_response_was_not_cut(
+    fake_wiring, tmp_path
+):
+    # A model that forgets a closing brace is not a token-limit truncation.
+    target = tmp_path / "victim.txt"
+    response = _tool_use("Write", {"file_path": str(target), "content": MARKER})
+    response.tool_uses[0]["input_truncated"] = True
+    fake_wiring.extend([response, _text("done")])
+    code, _out, err = _run(
+        "write it", tmp_path, skip_permissions=True,
+        permission_mode="bypassPermissions",
+        is_bypass_permissions_mode_available=True,
+    )
+    assert code == 0, err
     assert target.read_text() == MARKER
 
 
