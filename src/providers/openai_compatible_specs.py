@@ -101,6 +101,9 @@ class ProviderSpec:
     #: to the dict ``BaseProvider.reasoning_effort_aliases`` expects. Only
     #: consulted for levels absent from ``reasoning_efforts``.
     reasoning_effort_aliases: tuple[tuple[str, str], ...] = ()
+    #: Fixed headers sent with every request to this provider, as
+    #: ``(name, value)`` pairs (a tuple for the same reason as above).
+    default_headers: tuple[tuple[str, str], ...] = ()
     #: Generated subclass name (for repr / debugging). Derived from ``id`` when
     #: omitted.
     class_name: str = ""
@@ -443,6 +446,39 @@ _SPECS: tuple[ProviderSpec, ...] = (
         env_vars=("CHEAPAIMODEL_API_KEY",),
         aliases=("cheap-ai-model", "cheap_ai_model"),
     ),
+    # TrustedRouter (https://trustedrouter.com/docs?utm_source=clawcodex) is an
+    # OpenAI-compatible router with ``vendor/model`` ids. Keys:
+    # https://trustedrouter.com/console/api-keys?utm_source=clawcodex. ``hybrid``
+    # for the same reason as OpenRouter: the public ``/v1/models`` list changes
+    # often and also carries non-chat models.
+    ProviderSpec(
+        id="trustedrouter",
+        label="TrustedRouter",
+        default_base_url="https://api.trustedrouter.com/v1",
+        default_model="deepseek/deepseek-v4-flash",
+        available_models=(
+            "deepseek/deepseek-v4-flash",
+            "deepseek/deepseek-v4-pro",
+            "anthropic/claude-opus-5.6",
+            "anthropic/claude-sonnet-5.6",
+            "anthropic/claude-haiku-5.5",
+            "openai/gpt-6.2-sol",
+            "openai/gpt-6-luna",
+            "google/gemini-3.8-flash",
+            "x-ai/grok-4.7",
+            "qwen/qwen4-max",
+            "moonshotai/kimi-k3",
+            "z-ai/glm-5.3",
+            "mistralai/mistral-large-4",
+            "minimax/minimax-m4",
+            "meta-llama/llama-4-maverick",
+        ),
+        env_vars=("TRUSTEDROUTER_API_KEY",),
+        aliases=("trusted-router", "trusted_router"),
+        dynamic_catalog="openai-compatible",
+        catalog_mode="hybrid",
+        default_headers=(("X-Title", "ClawCodex"),),
+    ),
     # Meta's first-party API (api.meta.ai) — not a DeepSeek gateway; it serves
     # its own ``muse-spark-1.1`` reasoning model over the OpenAI-compatible
     # ``/v1/chat/completions`` endpoint (Bearer auth). ``muse``/``muse-spark``
@@ -590,6 +626,8 @@ class _SpecOpenAICompatibleProvider(OpenAICompatibleProvider):
             "api_key": api_key,
             "base_url": self.base_url or self.SPEC.default_base_url,
         }
+        if self.SPEC.default_headers:
+            kwargs["default_headers"] = dict(self.SPEC.default_headers)
         if os.environ.get("CLAWCODEX_SSL_VERIFY", "").lower() in ("0", "false", "no"):
             import httpx
 

@@ -50,6 +50,7 @@ EXPECTED_NEW_PROVIDERS = {
     "runcrate",
     "cloudgpu",
     "cheapaimodel",
+    "trustedrouter",
     "meta",
     # OpenCode's openai-compatible profiles that this registry was missing
     "groq",
@@ -69,6 +70,7 @@ VENDOR_DEFAULTS = {
     "runcrate": ("https://api.runcrate.ai/v1", "deepseek-ai/DeepSeek-V4-Flash"),
     "cloudgpu": ("https://cloudgpu.app/v1", "deepseek-v4.1-flash"),
     "cheapaimodel": ("https://api.cheapaimodel.ai/v1", "deepseek-v4-1-flash"),
+    "trustedrouter": ("https://api.trustedrouter.com/v1", "deepseek/deepseek-v4-flash"),
     "stepfun": ("https://api.stepfun.ai/v1", "step-3.7-flash"),
     "siliconflow-cn": ("https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V4-Pro"),
     "meta": ("https://api.meta.ai/v1", "muse-spark-1.1"),
@@ -224,6 +226,19 @@ class TestKeylessLocalProviders(unittest.TestCase):
         kwargs = mock_openai.call_args.kwargs
         self.assertEqual(kwargs["api_key"], "EMPTY")
         self.assertEqual(kwargs["base_url"], "http://localhost:11434/v1")
+
+
+class TestDefaultHeaders(unittest.TestCase):
+    @patch("openai.OpenAI")  # deferred import in _create_client → patch at source
+    def test_only_the_spec_that_declares_headers_sends_them(self, mock_openai):
+        build_provider_class("trustedrouter")(api_key="tr-test")._create_client()
+        kwargs = mock_openai.call_args.kwargs
+        self.assertEqual(kwargs["api_key"], "tr-test")
+        self.assertEqual(kwargs["base_url"], "https://api.trustedrouter.com/v1")
+        self.assertEqual(kwargs["default_headers"], {"X-Title": "ClawCodex"})
+
+        build_provider_class("together")(api_key="sk-test")._create_client()
+        self.assertNotIn("default_headers", mock_openai.call_args.kwargs)
 
 
 class TestSpecProviderChat(unittest.TestCase):
